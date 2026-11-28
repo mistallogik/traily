@@ -26,7 +26,9 @@ export function openLocalDatabase(path) {
 if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href) {
   mkdirSync('.data',{recursive:true});
   const db=openLocalDatabase('.data/traily.sqlite');
-  const port=Number(process.env.PORT||3000);
+  const option=(key,fallback)=>process.argv.includes(key)?process.argv[process.argv.indexOf(key)+1]:fallback;
+  const port=Number(option('--port',process.env.PORT||3000));
+  const host=option('--host','0.0.0.0');
   createServer(async(req,res)=>{
     try{
       const body=[];
@@ -36,5 +38,5 @@ if (process.argv[1] && import.meta.url===new URL('file://'+process.argv[1]).href
       res.writeHead(response.status,Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));
     }catch(error){console.error(error.message);res.writeHead(500);res.end('Internal server error');}
-  }).listen(port,'0.0.0.0',()=>console.log('Traily listening on port '+port));
+  }).listen(port,host,()=>console.log('Traily listening on port '+port));
 }
