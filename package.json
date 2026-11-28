@@ -1,0 +1,1 @@
+{"name":"traily-health-operations","version":"0.1.0","private":true,"type":"module","scripts":{"start":"node scripts/local.mjs","build":"node scripts/build.mjs","test":"node --test","dev":"node scripts/local.mjs"}}
