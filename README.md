@@ -28,3 +28,11 @@ Fault reports support device-local drafts. Submit after reconnecting. Evidence r
 npm run build
 npm test
 ```
+
+## Design system
+
+The workspace uses the approved Traily V2 desktop grid, AlignUI table dimensions,
+and locally served Geist and DM Mono. The display typography uses locally
+installed Sharp Grotesk Medium 20 where available, otherwise Geist. To enable
+Sharp Grotesk for all viewers, add the licensed webfont as
+`web/assets/sharp-grotesk-medium-20.woff2` and rebuild.

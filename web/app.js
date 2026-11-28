@@ -1,6 +1,6 @@
 const root = document.querySelector('#app');
 const notice = document.querySelector('#notice');
-let data, noticeTimer;
+let data, noticeTimer, globalQuery;
 const A = 'Facility Administrator', E = 'Biomedical Engineer', S = 'Facility Supervisor', O = 'State Oversight';
 const glyphs = {
  pulse:'M2 10h5l2-5 4 10 2-5h3', grid:'M3 3h6v6H3z M11 3h6v6h-6z M3 11h6v6H3z M11 11h6v6h-6z',
@@ -14,18 +14,34 @@ const glyphs = {
  file:'M5 2h7l4 4v12H5z M12 2v5h4 M8 10h5 M8 13h5',
  plus:'M10 4v12 M4 10h12'
 };
-const icon = (key) => `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="${glyphs[key]}"/></svg>`;
+const designIcons = {grid:'readiness',box:'equipment-neutral',tools:'tools',building:'home',settings:'settings',home:'home',search:'search',refresh:'refresh',alert:'alert',check:'check',attention:'attention',unavailable:'unavailable',reports:'reports',chevron:'chevron-right'};
+const asset = (name, attributes='') => `<img src="/assets/${name}" alt="" ${attributes}>`;
+const sidebarIcons={grid:'readiness-active',box:'equipment',tools:'tools-active'};
+const icon = (key, active=false) => designIcons[key] ? asset(((active&&sidebarIcons[key])||designIcons[key])+'.svg','class="icon" width="20" height="20" aria-hidden="true"') : `<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="${glyphs[key]}"/></svg>`;
 const esc = (text) => String(text ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nf = new Intl.NumberFormat('en-NG');
 const money = (n) => '₦' + nf.format(n || 0);
 const date = (v, clock = false) => v ? new Intl.DateTimeFormat('en-GB', {timeZone:'Africa/Lagos', day:'numeric',month:'short',year:'numeric',...(clock?{hour:'2-digit',minute:'2-digit'}:{})}).format(new Date(v)) + (clock?' WAT':'') : '—';
-const tone = (label) => ['Operational','Verified','Ready · verified','Service restored'].includes(label) ? 'good' : ['Out of service','At risk','High'].includes(label) ? 'bad' : ['Needs attention','Pending verification','In progress','New','Degraded','Medium'].includes(label) ? 'warn' : '';
+const tone = (label) => ['Operational','Verified','Ready · verified','Service restored'].includes(label) ? 'good' : ['Out of service','At risk','High','High priority'].includes(label) ? 'bad' : ['Needs attention','Pending verification','In progress','New','Degraded','Medium'].includes(label) ? 'warn' : '';
 const pill = (label) => `<span class="pill ${tone(label)}">${esc(label)}</span>`;
 const link = (to, label, primary=false, symbol='') => `<a class="button ${primary?'primary':''}" href="#${to}">${symbol?icon(symbol):''}${esc(label)}</a>`;
 const btn = (label, primary=true, attr='') => `<button ${attr} class="${primary?'primary':''}">${esc(label)}</button>`;
 const opt = (values, current='') => values.map(v=>`<option ${v===current?'selected':''}>${esc(v)}</option>`).join('');
-const page = (crumb,title,desc='',actions='') => `<header class="page"><div><div class="eyebrow">${esc(crumb)}</div><h1>${esc(title)}</h1>${desc?`<p class="sub">${esc(desc)}</p>`:''}</div><div class="actions">${actions}</div></header>`;
-const table = (labels, body) => `<div class="table-scroll"><table><thead><tr>${labels.map(k=>`<th scope="col">${esc(k)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+const page = (_context,title,desc='',actions='') => `<header class="page"><div><h1>${esc(title)}</h1>${desc?`<p class="sub">${esc(desc)}</p>`:''}</div><div class="actions page-actions"><span class="demo-stamp">Illustrative demo data</span>${actions}</div></header>`;
+const widths = {
+ services:[26,24,33,17], equipment:[22.4,13.9,12.7,10.9,15.4,16,8.7],
+ queue:[17.5,29,13,16,16.5,8], schedule:[18,23,18,13,18,10], portfolio:[43,14,21,22]
+};
+const table = (labels, body, kind='', sort='') => {
+ const columns = widths[kind];
+ const headers=labels.map((label,i)=>sort&&i===0
+  ? `<th scope="col" aria-sort="${sort}"><button type="button" class="table-sort" data-sort="schedule">${esc(label)} ${asset('sort.svg','width="20" height="20"')}</button></th>`
+  : `<th scope="col">${esc(label)}</th>`).join('');
+ const group=columns?`<colgroup>${columns.map(n=>`<col style="width:${n}%">`).join('')}</colgroup>`:'';
+ return `<div class="table-scroll ${kind?'table-'+kind:''}" tabindex="0" role="region" aria-label="${esc(labels.filter(Boolean).join(', '))}"><table>${group}<thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>`;
+};
+const tabs = (name, choices, selected=choices[0]) => `<fieldset class="segments" aria-label="${esc(name)}">${choices.map(choice=>`<label><input type="radio" name="${name}" value="${esc(choice)}" ${selected===choice?'checked':''}><span>${esc(choice)}</span></label>`).join('')}</fieldset>`;
+const tableFooter=(visible,all,kind)=>`<footer class="table-footer"><span>${visible?'1–'+visible:'0'} of ${all} ${kind}</span><span class="page-current" aria-label="Page 1">1</span><span>${visible} / page</span></footer>`;
 const empty = (title,detail) => `<div class="empty"><strong>${esc(title)}</strong><p>${esc(detail)}</p></div>`;
 const panel = (title, desc, inside, extra='') => `<section class="card pad ${extra}"><div class="rowhead"><div><h2>${esc(title)}</h2>${desc?`<p class="sub">${esc(desc)}</p>`:''}</div></div>${inside}</section>`;
 const roleCallout = (role, detail) => `<div class="callout"><p>${esc(detail)}</p><button class="mt" type="button" data-role="${esc(role)}">${esc('Continue as '+role)}</button></div>`;
@@ -49,25 +65,44 @@ function dashboard() {
    const evidence=work ? work.impact : a.last_check ? 'Functional check verified by supervisor' : state==='Ready · verified' ? 'Equipment check on record' : id==='AST-001' ? 'AST-001 out of service; emergency bay capacity reduced' : 'Equipment requires attention';
    return `<tr><td><a href="#asset/${id}"><strong>${esc(name)}</strong></a></td><td>${pill(state)}</td><td>${esc(evidence)}</td><td class="muted">${a.last_check?date(a.last_check,true):date(a.service_date)}</td></tr>`;
  }).join('')+`<tr><td><strong>Water · Facilities &amp; Utilities</strong></td><td>${pill('Not verified')}</td><td>Current infrastructure check unavailable</td><td class="muted">No recent check</td></tr>`;
- const stats=[['box','Total assets',total(),'Across registered equipment'],['check','Verified available',data.totals.Operational,`of ${total()} assets`],['alert','Needs attention',data.totals['Needs attention'],'Inspection or follow-up'],['shield','Out of service',data.totals['Out of service'],'Unavailable equipment']];
- return page('Facility workspace','Service readiness',`${data.facility.name} · ${data.facility.reference}`,link('equipment','Equipment register'))
- +`<div class="hero-grid"><section class="card hero ${ready?'good':''}"><div class="hero-top"><div class="hero-cap micro"><span class="signal">${icon(ready?'check':'alert')}</span>${ready?'Service restored':'Service at risk'}</div>${pill(ready?'Verified':'High')}</div><h2>Emergency oxygen</h2><p class="muted">${ready?'A supervisor verified the repair and returned the concentrator to service.':'The emergency bay has reduced oxygen capacity while its concentrator is out of service.'}</p><div class="hero-bottom"><div><div class="micro">AST-001${routine?' / '+esc(routine.number):''}</div><p class="small muted">${routine?esc(routine.status)+' · Biomedical Engineering':ready?'Supervisor verification on record':'Emergency bay · Fault awaiting report'}</p></div>${next}</div></section>
+ const stats=[['box','Total assets',total(),'4 equipment groups'],['check','Verified available',Math.round(data.totals.Operational/total()*100)+'%',`${data.totals.Operational} of ${total()} verified`],['alert','Needs attention',data.totals['Needs attention'],'Inspection or follow-up'],['shield','Out of service',data.totals['Out of service'],'Unavailable equipment']];
+ return page('Facility workspace',data.facility.name,`Facility workspace · ${data.facility.location} · ${data.facility.reference} (read-only reference)`,`<button type="button" data-refresh>${icon('refresh')} Refresh</button>`)
+ +`<div class="metrics">${stats.map(([i,l,n,d],index)=>`<section class="card metric"><span class="mini-icon">${icon(i==='alert'?'attention':i==='shield'?'unavailable':i)}</span><div class="micro">${esc(l)}</div><div class="metric-value"><strong class="number">${typeof n==='number'?nf.format(n):esc(n)}</strong><span class="pill ${['','good','warn','bad'][index]}">${esc(d)}</span></div></section>`).join('')}</div>`
+ +`<div class="hero-grid"><section class="card hero ${ready?'good':''}"><div class="hero-top"><div class="hero-cap micro"><span class="signal">${icon(ready?'check':'alert')}</span>${ready?'Service restored':'Service at risk'}</div>${pill(ready?'Verified':'High priority')}</div><h2>Emergency oxygen</h2><p class="muted">${ready?'A supervisor verified the repair and returned the concentrator to service.':'The emergency bay has reduced oxygen capacity while its concentrator is out of service.'}</p><div class="hero-bottom"><div><div class="micro">AST-001${routine?' / '+esc(routine.number):''}</div><p class="small muted">${routine?esc(routine.status)+' · Biomedical Engineering':ready?'Supervisor verification on record':'Emergency bay · Fault awaiting report'}</p></div>${next}</div></section>
  ${panel('Shift handoff','Open issues and latest checks',`<div class="line-item"><span class="dot ${ready?'good':''}"></span><div><strong>Emergency oxygen</strong><p class="small muted">${ready?'Service restored · Supervisor verification recorded':routine?esc(routine.status)+' · '+esc(routine.number):'Out of service · Report fault to Biomedical Engineering'}</p></div></div><div class="line-item"><span class="dot warn"></span><div><strong>Generator inspection</strong><p class="small muted">Facilities &amp; Utilities · ${date(selected('AST-003').next_service)}</p></div></div><div class="line-item"><span class="dot good"></span><div><strong>Radiology checks</strong><p class="small muted">Ultrasound functional check on record</p></div></div>`)}</div>
- <div class="metrics">${stats.map(([i,l,n,d])=>`<section class="card metric"><span class="mini-icon">${icon(i)}</span><div class="micro">${esc(l)}</div><strong class="number">${nf.format(n)}</strong><p class="small muted">${esc(d)}</p></section>`).join('')}</div>
- ${panel('Readiness by service','Verified checks and open service risks',table(['Service / department','Readiness','Current evidence','Last check'],checklist))}`;
+
+ <section class="card pad mt"><div class="rowhead"><div><h2>Readiness by service</h2><p class="sub">Facility team view · latest verified equipment and infrastructure checks</p></div>${link('equipment','Open asset register')}</div>${table(['Service / department','Readiness','Current evidence','Last check'],checklist,'services')}</section>
+ ${availabilityTrend()}`;
 }
+function availabilityTrend(){
+ const current=Math.round(data.totals.Operational/total()*100);
+ const points=[79,80,80,82,82,83,current];
+ return `<section class="card pad mt trend"><div><h2>Availability over the week</h2><p class="sub">Illustrative historical snapshots · latest value from the workspace</p></div><div class="trend-series">${points.map((n,i)=>`<figure><div class="trend-value"><span class="trend-bar" style="height:${Math.max(2,(n-75)*4)}px"></span><span>${n}%</span></div><figcaption>${i<6?(21+i)+' Nov':'Latest'}</figcaption></figure>`).join('')}</div></section>`;
+}
+const equipmentGroups={
+ Clinical:['Respiratory','Treatment','Infusion','Monitoring'],
+ Utilities:['Power'], Diagnostics:['Imaging','Diagnostics'], 'Cold chain':['Cold chain']
+};
 function register() {
  const focus=selected('AST-001');
- return page('Facility workspace','Equipment register',`${data.facility.name} · ${equipment().length} tracked equipment records`,link('fault/AST-001','Report a fault',true,'plus'))
-  +`<div class="callout ${focus.status==='Operational'?'':'warning'} mb"><div class="rowhead" style="margin:0"><div><strong>Oxygen concentrator · AST-001</strong><p class="small">Emergency bay · ${esc(focus.status)} · High criticality</p></div>${link('asset/AST-001','Open health record')}</div></div>
-  <section class="card pad"><div class="filters"><label class="grow">Search equipment or scan an asset ID<input id="asset-search" placeholder="Name, department, or AST-001" autocomplete="off"></label><label>Department<select id="department"><option>All departments</option>${opt([...new Set(equipment().map(a=>a.department))].sort())}</select></label><label>Status<select id="asset-status"><option>All statuses</option>${opt(['Operational','Needs attention','Out of service','Not verified'])}</select></label></div><div id="asset-results"></div></section>`;
+ const counts = [
+  ['Registered assets',total(),'Across participating departments'],
+  ['Require follow-up',data.totals['Needs attention']+data.totals['Out of service'],`${data.totals['Needs attention']} degraded · ${data.totals['Out of service']} out of service`],
+  ['Checks due for review',12,'Illustrative preventive maintenance backlog']
+ ];
+ return page('Facility workspace','Equipment register',`${data.facility.name} · Facility inventory`,link('fault/AST-001','Report a fault',true,'plus'))
+  +`<div class="register-summary">${counts.map(([title,value,description])=>`<section class="card metric"><div class="micro">${title}</div><div class="metric-value"><strong class="number">${value}</strong><span class="small muted">${esc(description)}</span></div></section>`).join('')}</div>
+  <div class="callout ${focus.status==='Operational'?'':'fault-tone'} pinned-asset"><div>${icon('box')}<div><strong>Oxygen concentrator · AST-001</strong><p class="small">Emergency bay · High criticality · ${esc(focus.status)}</p></div></div>${link('asset/AST-001','Open health record')}</div>
+  <section class="full-table"><div class="table-toolbar">${tabs('equipment-category',['All',...Object.keys(equipmentGroups)])}<div class="toolbar-controls"><label class="search-field">${icon('search')}<input id="asset-search" aria-label="Search equipment or scan an asset ID" placeholder="Search equipment…" autocomplete="off"></label><select id="department" aria-label="Department"><option>All departments</option>${opt([...new Set(equipment().map(a=>a.department))].sort())}</select><select id="asset-status" aria-label="Equipment status"><option>All statuses</option>${opt(['Operational','Needs attention','Out of service','Not verified'])}</select></div></div><div id="asset-results"></div></section>`;
 }
 function assetRows() {
  const q=document.querySelector('#asset-search').value;
  const d=document.querySelector('#department').value;
  const s=document.querySelector('#asset-status').value;
- const rows=equipment().filter(a=>search([a.name,a.id,a.department].join(' '),q)&&(d==='All departments'||d===a.department)&&(s==='All statuses'||s===a.status));
- return rows.length?table(['Equipment','Department','Category','Status','Criticality','Next service',''],rows.map(a=>`<tr><td><a href="#asset/${a.id}"><strong>${esc(a.name)}</strong></a><span class="meta">${a.id}</span></td><td>${esc(a.department)}</td><td>${esc(a.category)}</td><td>${pill(a.status)}</td><td>${esc(a.criticality)}</td><td class="muted">${date(a.next_service)}</td><td>${link('asset/'+a.id,'View')}</td></tr>`).join('')):empty('No equipment matches','Try another name, department, or status.');
+ const group=document.querySelector('[name="equipment-category"]:checked').value;
+ const rows=equipment().filter(a=>search([a.name,a.id,a.department].join(' '),q)&&(d==='All departments'||d===a.department)&&(s==='All statuses'||s===a.status)&&(group==='All'||equipmentGroups[group].includes(a.category)));
+ const result=table(['Equipment','Department','Category','Criticality','Status','Last service',''],rows.map(a=>`<tr><td><a href="#asset/${a.id}"><strong>${esc(a.name)}</strong></a><span class="meta">${a.id}</span></td><td>${esc(a.department)}</td><td>${esc(a.category)}</td><td>${esc(a.criticality)}</td><td>${pill(a.status)}</td><td class="muted">${date(a.service_date)}</td><td class="table-action">${link('asset/'+a.id,'View')}</td></tr>`).join(''),'equipment');
+ return rows.length?result+tableFooter(rows.length,equipment().length,'tracked assets'):empty('No equipment matches','Try another name, department, or status.');
 }
 function eventsFor(asset) {
  const history=jobs().filter(j=>j.asset_id===asset.id).flatMap(j=>[
@@ -85,8 +120,8 @@ function record(id) {
  const actions=j?link('order/'+j.id,'Open work order',true):[A,E].includes(data.role)?link('fault/'+id,'Report fault',true,'plus'):'';
  const details=[['Department',a.department],['Commissioned',date(a.commissioned)],['Next maintenance',date(a.next_service)],['Maintenance cost',money(a.cost)]];
  return page('Equipment / Asset Health Record',a.name,`${a.id} · ${a.department} · ${data.facility.name}`,actions)
- +`<section class="card pad mb"><div class="passport"><div class="asset-figure">${icon('box')}</div><div><h2>${esc(a.name)}</h2><p class="sub">${esc(a.category)} · ${esc(a.id)}</p><div class="actions mt">${pill(a.status)}${pill(a.criticality+' criticality')}</div></div></div><div class="specs">${details.map(([k,v])=>`<div><span class="micro">${k}</span><p>${esc(v)}</p></div>`).join('')}</div></section>
- <div class="record-grid">${panel('Health events & audit trail','Reported faults, repair evidence, and supervisor decisions',eventsFor(a))}<div class="stack">
+ +`<section class="card pad mb"><div class="passport"><div class="asset-figure">${a.id==='AST-001'?asset('oxygen.jpg','class="equipment-photo" width="48" height="48"'):icon('box')}</div><div><h2>${esc(a.name)}</h2><p class="sub">${esc(a.category)} · ${esc(a.id)}</p><div class="actions mt">${pill(a.status)}${pill(a.criticality+' criticality')}</div></div></div><div class="specs">${details.map(([k,v])=>`<div><span class="micro">${k}</span><p>${esc(v)}</p></div>`).join('')}</div></section>
+ <div class="record-grid health-grid">${panel('Health events & audit trail','Reported faults, repair evidence, and supervisor decisions',eventsFor(a))}<div class="stack">
  ${panel('Return to service',newest?.number || 'Current equipment status',`<div class="actions">${pill(newest?.status || a.status)}</div><p class="sub mt">${j?'A supervisor must verify repair evidence before this work order can close.':a.last_check?'Supervisor verification is on record.':'Follow the equipment status and maintenance schedule.'}</p>${newest?`<div class="mt">${link('order/'+newest.id,'View work order')}</div>`:''}`)}
  ${panel('Maintenance plan','Preventive service',`<h3>${date(a.next_service)}</h3><p class="sub">Latest scheduled check · ${date(a.service_date)}</p><div class="mt">${link('schedule','View schedule')}</div>`)}
  </div></div>`;
@@ -94,12 +129,12 @@ function record(id) {
 function queue() {
  const count=jobs().filter(o=>o.status!=='Verified').length;
  return page('Facility maintenance','Work orders',`${count} open across ${data.facility.name}`,[A,E].includes(data.role)?link('fault/AST-001','Report fault',true,'plus'):'')
- +`<section class="card pad"><div class="filters"><label class="grow">Search work orders<input id="work-search" placeholder="Work order, equipment, or reported fault"></label><label>Status<select id="work-status"><option>All statuses</option>${opt(['New','In progress','Pending verification','Verified'])}</select></label></div><div id="work-results"></div></section>`;
+ +`<section class="full-table"><div class="table-toolbar">${tabs('work-status',['All','New','In progress','Pending verification','Verified'])}<label class="search-field">${icon('search')}<input id="work-search" aria-label="Search work orders" placeholder="Search work orders…"></label></div><div id="work-results"></div></section>`;
 }
 function queueRows(){
- const q=document.querySelector('#work-search').value,s=document.querySelector('#work-status').value;
- const rows=jobs().filter(j=>search([j.number,j.problem,selected(j.asset_id)?.name].join(' '),q)&&(s==='All statuses'||s===j.status));
- return rows.length?table(['Work order','Equipment / problem','Priority','Status','Assigned team',''],rows.map(j=>`<tr><td><strong>${esc(j.number)}</strong><span class="meta">${date(j.created_at)}</span></td><td>${esc(selected(j.asset_id)?.name)}<span class="meta">${esc(j.problem)}</span></td><td>${pill(j.severity)}</td><td>${pill(j.status)}</td><td>${esc(j.assigned_to||'Unassigned')}</td><td>${link('order/'+j.id,'Open')}</td></tr>`).join('')):empty('No work orders found','Report an equipment fault or change your filters.');
+ const q=document.querySelector('#work-search').value,s=document.querySelector('[name="work-status"]:checked').value;
+ const rows=jobs().filter(j=>search([j.number,j.problem,selected(j.asset_id)?.name].join(' '),q)&&(s==='All'||s===j.status));
+ return rows.length?table(['Work order','Equipment / problem','Priority','Status','Assigned team',''],rows.map(j=>`<tr><td><strong>${esc(j.number)}</strong><span class="meta">${date(j.created_at)}</span></td><td>${esc(selected(j.asset_id)?.name)}<span class="meta">${esc(j.problem)}</span></td><td>${pill(j.severity)}</td><td>${pill(j.status)}</td><td>${esc(j.assigned_to||'Unassigned')}</td><td>${link('order/'+j.id,'Open')}</td></tr>`).join(''),'queue')+tableFooter(rows.length,jobs().length,'work orders'):empty('No work orders found','Report an equipment fault or change your filters.');
 }
 function getDraft(id) {
  try { return JSON.parse(localStorage.getItem('traily-fault-'+id)) || {}; } catch { return {}; }
@@ -149,7 +184,7 @@ function orderPage(id) {
  return page('Maintenance / Work order',o.number,a.name+' · '+a.department,link('work','Work-order queue'))
  +`<div class="record-grid"><div>${panel('Issue and service impact','Reported by '+o.reporter,`<div class="actions">${pill(state)}${pill(o.severity)}</div><h3 class="mt">${esc(o.problem)}</h3><p class="sub">${esc(o.impact)}</p>`,'mb')}
  ${evidence}${panel(state==='New'?'Triage':state==='In progress'?'Repair workspace':state==='Pending verification'?'Supervisor verification':'Closeout','',action)}</div>
- <div class="stack">${panel('Equipment record',a.id+' · '+a.department,`<div class="passport"><div class="asset-figure">${icon('box')}</div><div><h3>${esc(a.name)}</h3><div class="mt">${pill(a.status)}</div></div></div><div class="mt">${link('asset/'+a.id,'View Asset Health Record')}</div>`)}
+ <div class="stack">${panel('Equipment record',a.id+' · '+a.department,`<div class="passport"><div class="asset-figure">${a.id==='AST-001'?asset('oxygen.jpg','class="equipment-photo" width="48" height="48"'):icon('box')}</div><div><h3>${esc(a.name)}</h3><div class="mt">${pill(a.status)}</div></div></div><div class="mt">${link('asset/'+a.id,'View Asset Health Record')}</div>`)}
  ${panel('Work order activity',o.assigned_to||'Unassigned',milestone.map(([time,title])=>`<div class="line-item">${icon('clock')}<div><strong>${esc(title)}</strong><p class="small muted">${date(time,true)}</p></div></div>`).join(''))}</div></div>`;
 }
 function portfolio() {
@@ -161,12 +196,26 @@ function portfolio() {
 function portfolioRows() {
  const q=document.querySelector('#site-search').value; const area=document.querySelector('#site-area').value;
  const rows=data.portfolio.filter(a=>search(a.name+' '+a.reference,q)&&(area==='All LGAs'||area===a.area));
- return rows.length?table(['Facility','LGA','Verified available','Critical service risk'],rows.map(f=>`<tr><td><strong>${esc(f.name)}</strong><span class="meta">${esc(f.reference)} · Read-only reference</span></td><td>${esc(f.area)}</td><td>${f.available} of ${f.total}</td><td>${f.risks}</td></tr>`).join('')):empty('No facilities match','Try a different facility name or LGA.');
+ return rows.length?table(['Facility','LGA','Verified available','Critical service risk'],rows.map(f=>`<tr><td><strong>${esc(f.name)}</strong><span class="meta">${esc(f.reference)} · Read-only reference</span></td><td>${esc(f.area)}</td><td>${f.available} of ${f.total}</td><td>${f.risks}</td></tr>`).join(''),'portfolio'):empty('No facilities match','Try a different facility name or LGA.');
 }
 function schedule() {
- const rows=[...equipment()].sort((a,b)=>a.next_service.localeCompare(b.next_service));
- return page('Maintenance','Preventive schedule',data.facility.name)
- + panel('Upcoming equipment checks','Ordered by scheduled service date',table(['Scheduled date','Equipment','Department','Current status'],rows.map(a=>`<tr><td>${date(a.next_service)}</td><td><a href="#asset/${a.id}">${esc(a.name)}</a></td><td>${esc(a.department)}</td><td>${pill(a.status)}</td></tr>`).join('')));
+ const departments=[...new Set(equipment().map(a=>a.department))].sort();
+ return page('Maintenance','Maintenance plan','Plan preventive maintenance and review the latest equipment checks.')
+ + `<section class="full-table"><div class="table-toolbar">${tabs('service-window',['All dates','Next 7 days','Next 30 days'])}<div class="toolbar-controls"><label class="search-field">${icon('search')}<input id="schedule-search" aria-label="Search maintenance plan" placeholder="Search equipment…"></label><select id="schedule-department" aria-label="Department"><option>All departments</option>${opt(departments)}</select><select id="schedule-sort" aria-label="Sort maintenance dates"><option>Earliest first</option><option>Latest first</option></select></div></div><div id="schedule-results"></div></section>`;
+}
+function scheduleRows() {
+ const query=document.getElementById('schedule-search').value;
+ const department=document.getElementById('schedule-department').value;
+ const direction=document.getElementById('schedule-sort').value==='Latest first'?-1:1;
+ const window=document.querySelector('[name="service-window"]:checked').value;
+ const dateWestAfrica=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(data.asOf));
+ const now=Date.parse(dateWestAfrica);
+ const days=window==='Next 7 days'?7:window==='Next 30 days'?30:null;
+ const rows=equipment().filter(a=>{
+  const difference=(Date.parse(a.next_service)-now)/86400000;
+  return search(a.name+' '+a.id,query)&&(department==='All departments'||department===a.department)&&(days===null||(difference>=0&&difference<=days));
+ }).sort((a,b)=>direction*a.next_service.localeCompare(b.next_service)||a.id.localeCompare(b.id));
+ return rows.length?table(['Scheduled date','Equipment','Department','Criticality','Current status',''],rows.map(a=>`<tr><td><strong>${date(a.next_service)}</strong></td><td><a href="#asset/${a.id}"><strong>${esc(a.name)}</strong></a><span class="meta">${a.id}</span></td><td>${esc(a.department)}</td><td>${pill(a.criticality)}</td><td>${pill(a.status)}</td><td class="table-action">${link('asset/'+a.id,'View')}</td></tr>`).join(''),'schedule',direction===1?'ascending':'descending')+tableFooter(rows.length,equipment().length,'scheduled checks'):empty('No checks match','Choose a broader date range or department.');
 }
 function settings(){
  return page('Facility workspace','Facility identity and access',data.facility.name)
@@ -174,7 +223,8 @@ function settings(){
 }
 function missing(){return page('Traily workspace','Record unavailable','Check the record address or your current role.',link(data.role===O?'portfolio':'readiness','Back to workspace'));}
 const pages={readiness:dashboard,equipment:register,asset:record,work:queue,order:orderPage,fault,portfolio,schedule,settings};
-const nav=[['readiness','Service readiness','grid'],['equipment','Equipment','box'],['work','Work orders','tools'],['schedule','Maintenance plan','calendar'],['portfolio','Facility portfolio','building'],['settings','Facility access','shield']];
+const nav=[['readiness','Readiness','grid'],['equipment','Assets','box'],['work','Maintenance','tools'],['schedule','Maintenance plan','calendar'],['portfolio','Facility portfolio','reports'],['settings','Settings','settings']];
+const breadcrumbLabels={equipment:'Assets',asset:'Assets',fault:'Assets',work:'Maintenance',order:'Maintenance',schedule:'Maintenance plan',portfolio:'Portfolio',settings:'Settings'};
 function render(){
  if(!data)return;
  const route=(location.hash.slice(1)||'readiness').split('/');
@@ -182,12 +232,24 @@ function render(){
  const activeKey=({asset:'equipment',fault:'equipment',order:'work'})[key]||key;
  const screen=(Object.hasOwn(pages,key)?pages[key]:missing)(target);
  const initials=data.role.split(' ').map(x=>x[0]).slice(0,2).join('');
- root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="#${data.role===O?'portfolio':'readiness'}"><span class="mark">${icon('pulse')}</span>Traily</a><p class="side-label eyebrow">${data.role===O?'Oversight':'Facility workspace'}</p><nav class="nav" aria-label="Workspace">${nav.filter(([id])=>data.role!==O||id==='portfolio').map(([id,label,i])=>`<a class="${id===activeKey?'active':''}" ${id===activeKey?'aria-current="page"':''} href="#${id}">${icon(i)}${esc(label)}</a>`).join('')}</nav><div class="side-bottom"><strong>Healthcare operations</strong>Illustrative demo data</div></aside><div class="workspace"><header class="top"><div class="top-title"><strong>${data.role===O?'FCT portfolio':'Traily workspace'}</strong><span>·</span><span>Demo data</span></div><div class="top-tools"><span id="connection" class="online"></span><label class="role-select"><span>Demo role</span><select aria-label="Demo role" id="role">${opt(data.roles,data.role)}</select></label><div class="avatar" aria-hidden="true">${esc(initials)}</div></div></header><main id="main" tabindex="-1">${screen}</main></div></div>`;
+ const home=data.role===O?'portfolio':'readiness';
+ const crumb=key==='readiness'?'<strong class="workspace-title">Service readiness</strong>':`<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="#${home}">${icon('home')} Home</a>${icon('chevron')}<a href="#${esc(activeKey)}">${esc(breadcrumbLabels[key]||'Workspace')}</a>${target?`${icon('chevron')}<span>${esc(key==='order'?job(target)?.number||target:target)}</span>`:''}</nav>`;
+ root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="#${home}">${asset('traily.svg','class="brand-mark" width="36" height="36"')}<span>Traily</span></a><p class="side-label eyebrow">${data.role===O?'Oversight':'Facility'}</p><nav class="nav" aria-label="Workspace">${nav.filter(([id])=>data.role!==O||id==='portfolio').map(([id,label,i])=>`<a class="${id===activeKey?'active':''}" ${id===activeKey?'aria-current="page"':''} href="#${id}">${icon(i,id===activeKey)}${esc(label)}</a>`).join('')}</nav></aside><div class="workspace"><header class="top">${crumb}<div class="top-tools"><form id="global-search" class="search-field global-search">${icon('search')}<input name="query" aria-label="Search workspace" placeholder="Search…" autocomplete="off"></form><span id="connection" class="online"></span><label class="role-select"><span class="visually-hidden">Demo role</span><select aria-label="Demo role" id="role">${opt(data.roles,data.role)}</select></label><div class="avatar" aria-hidden="true">${esc(initials)}</div></div></header><main id="main" tabindex="-1">${screen}</main></div></div>`;
  updateConnection();
- for(const [container,build,filters] of [['asset-results',assetRows,['asset-search','department','asset-status']],['work-results',queueRows,['work-search','work-status']],['site-results',portfolioRows,['site-search','site-area']]]){
+ const filters = [
+  ['asset-results',assetRows,'#asset-search,#department,#asset-status,[name="equipment-category"]'],
+  ['work-results',queueRows,'#work-search,[name="work-status"]'],
+  ['site-results',portfolioRows,'#site-search,#site-area'],
+  ['schedule-results',scheduleRows,'#schedule-search,#schedule-department,#schedule-sort,[name="service-window"]']
+ ];
+ if(globalQuery !== undefined){
+  const field=document.getElementById(data.role===O?'site-search':'asset-search');
+  if(field){field.value=globalQuery;globalQuery=undefined;}
+ }
+ for(const [container,build,selectors] of filters){
   const output=document.getElementById(container);if(!output)continue;
   const refresh=()=>output.innerHTML=build();
-  filters.forEach(k=>document.getElementById(k).addEventListener('input',refresh));
+  document.querySelectorAll(selectors).forEach(control=>control.addEventListener('input',refresh));
   refresh();
  }
 }
@@ -253,9 +315,17 @@ root.addEventListener('click',e=>{
    if(b.dataset.sample==='fault')saveDraft(form,true);
  }
  if(b.hasAttribute('data-retry'))start();
+ if(b.dataset.sort==='schedule'){
+   const field=document.getElementById('schedule-sort');
+   field.selectedIndex=field.selectedIndex===0?1:0;
+   field.dispatchEvent(new Event('input'));
+   document.querySelector('.table-sort')?.focus();
+ }
+ if(b.hasAttribute('data-refresh'))load().then(()=>toast('Readiness refreshed')).catch(e=>toast(e.message));
 });
 root.addEventListener('submit',async e=>{
  const form=e.target, kind=form.dataset.kind;
+ if(form.id==='global-search'){e.preventDefault();globalQuery=form.elements.query.value;navigate(data.role===O?'portfolio':'equipment');return;}
  if(!kind)return;
  e.preventDefault();
  const id=form.dataset.id, error=form.querySelector('.field-error'), submit=form.querySelector('button:not([type]), button[type=submit]');
