@@ -1,6 +1,8 @@
 const root = document.querySelector('#app');
 const notice = document.querySelector('#notice');
-let data, noticeTimer, globalQuery;
+let data, noticeTimer, globalQuery, refreshListing;
+let listingPage = 1;
+const pageSize = 10;
 const A = 'Facility Administrator', E = 'Biomedical Engineer', S = 'Facility Supervisor', O = 'State Oversight';
 const glyphs = {
  pulse:'M2 10h5l2-5 4 10 2-5h3', grid:'M3 3h6v6H3z M11 3h6v6h-6z M3 11h6v6H3z M11 11h6v6h-6z',
@@ -30,7 +32,7 @@ const opt = (values, current='') => values.map(v=>`<option ${v===current?'select
 const page = (_context,title,desc='',actions='') => `<header class="page"><div><h1>${esc(title)}</h1>${desc?`<p class="sub">${esc(desc)}</p>`:''}</div><div class="actions page-actions"><span class="demo-stamp">Illustrative demo data</span>${actions}</div></header>`;
 const widths = {
  services:[26,24,33,17], equipment:[22.4,13.9,12.7,10.9,15.4,16,8.7],
- queue:[17.5,29,13,16,16.5,8], schedule:[18,23,18,13,18,10], portfolio:[43,14,21,22]
+ queue:[17.5,29,13,16,16.5,8], schedule:[18,23,18,13,18,10], portfolio:[34,12,18,19,17]
 };
 const table = (labels, body, kind='', sort='') => {
  const columns = widths[kind];
@@ -41,7 +43,16 @@ const table = (labels, body, kind='', sort='') => {
  return `<div class="table-scroll ${kind?'table-'+kind:''}" tabindex="0" role="region" aria-label="${esc(labels.filter(Boolean).join(', '))}"><table>${group}<thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>`;
 };
 const tabs = (name, choices, selected=choices[0]) => `<fieldset class="segments" aria-label="${esc(name)}">${choices.map(choice=>`<label><input type="radio" name="${name}" value="${esc(choice)}" ${selected===choice?'checked':''}><span>${esc(choice)}</span></label>`).join('')}</fieldset>`;
-const tableFooter=(visible,all,kind)=>`<footer class="table-footer"><span>${visible?'1–'+visible:'0'} of ${all} ${kind}</span><span class="page-current" aria-label="Page 1">1</span><span>${visible} / page</span></footer>`;
+function pageRows(rows) {
+ const offset=(listingPage-1)*pageSize;
+ return rows.slice(offset,offset+pageSize);
+}
+function tableFooter(matches,kind) {
+ const pages=Math.ceil(matches/pageSize);
+ const first=(listingPage-1)*pageSize+1;
+ const control=(label,to,disabled)=>`<button type="button" data-page="${to}" ${disabled?'disabled':''}>${label}</button>`;
+ return `<footer class="table-footer"><span>${first}–${Math.min(matches,listingPage*pageSize)} of ${matches} ${kind}</span><div class="pager" aria-label="Pagination">${control('Previous',listingPage-1,listingPage<=1)}<span class="page-current" aria-label="Current page">${listingPage} / ${pages}</span>${control('Next',listingPage+1,listingPage>=pages)}</div><span>${pageSize} / page</span></footer>`;
+}
 const empty = (title,detail) => `<div class="empty"><strong>${esc(title)}</strong><p>${esc(detail)}</p></div>`;
 const panel = (title, desc, inside, extra='') => `<section class="card pad ${extra}"><div class="rowhead"><div><h2>${esc(title)}</h2>${desc?`<p class="sub">${esc(desc)}</p>`:''}</div></div>${inside}</section>`;
 const roleCallout = (role, detail) => `<div class="callout"><p>${esc(detail)}</p><button class="mt" type="button" data-role="${esc(role)}">${esc('Continue as '+role)}</button></div>`;
@@ -80,8 +91,8 @@ function availabilityTrend(){
  return `<section class="card pad mt trend"><div><h2>Availability over the week</h2><p class="sub">Illustrative historical snapshots · latest value from the workspace</p></div><div class="trend-series">${points.map((n,i)=>`<figure><div class="trend-value"><span class="trend-bar" style="height:${Math.max(2,(n-75)*4)}px"></span><span>${n}%</span></div><figcaption>${i<6?(21+i)+' Nov':'Latest'}</figcaption></figure>`).join('')}</div></section>`;
 }
 const equipmentGroups={
- Clinical:['Respiratory','Treatment','Infusion','Monitoring'],
- Utilities:['Power'], Diagnostics:['Imaging','Diagnostics'], 'Cold chain':['Cold chain']
+ Clinical:['Respiratory','Treatment','Infusion','Monitoring','Patient care','Resuscitation','Sterilization'],
+ Utilities:['Power','Water'], Diagnostics:['Imaging','Diagnostics'], 'Cold chain':['Cold chain']
 };
 function register() {
  const focus=selected('AST-001');
@@ -101,8 +112,8 @@ function assetRows() {
  const s=document.querySelector('#asset-status').value;
  const group=document.querySelector('[name="equipment-category"]:checked').value;
  const rows=equipment().filter(a=>search([a.name,a.id,a.department].join(' '),q)&&(d==='All departments'||d===a.department)&&(s==='All statuses'||s===a.status)&&(group==='All'||equipmentGroups[group].includes(a.category)));
- const result=table(['Equipment','Department','Category','Criticality','Status','Last service',''],rows.map(a=>`<tr><td><a href="#asset/${a.id}"><strong>${esc(a.name)}</strong></a><span class="meta">${a.id}</span></td><td>${esc(a.department)}</td><td>${esc(a.category)}</td><td>${esc(a.criticality)}</td><td>${pill(a.status)}</td><td class="muted">${date(a.service_date)}</td><td class="table-action">${link('asset/'+a.id,'View')}</td></tr>`).join(''),'equipment');
- return rows.length?result+tableFooter(rows.length,equipment().length,'tracked assets'):empty('No equipment matches','Try another name, department, or status.');
+ const result=table(['Equipment','Department','Category','Criticality','Status','Last service',''],pageRows(rows).map(a=>`<tr><td><a href="#asset/${a.id}"><strong>${esc(a.name)}</strong></a><span class="meta">${a.id}</span></td><td>${esc(a.department)}</td><td>${esc(a.category)}</td><td>${esc(a.criticality)}</td><td>${pill(a.status)}</td><td class="muted">${date(a.service_date)}</td><td class="table-action">${link('asset/'+a.id,'View')}</td></tr>`).join(''),'equipment');
+ return rows.length?result+tableFooter(rows.length,'tracked assets'):empty('No equipment matches','Try another name, department, or status.');
 }
 function eventsFor(asset) {
  const history=jobs().filter(j=>j.asset_id===asset.id).flatMap(j=>[
@@ -134,7 +145,7 @@ function queue() {
 function queueRows(){
  const q=document.querySelector('#work-search').value,s=document.querySelector('[name="work-status"]:checked').value;
  const rows=jobs().filter(j=>search([j.number,j.problem,selected(j.asset_id)?.name].join(' '),q)&&(s==='All'||s===j.status));
- return rows.length?table(['Work order','Equipment / problem','Priority','Status','Assigned team',''],rows.map(j=>`<tr><td><strong>${esc(j.number)}</strong><span class="meta">${date(j.created_at)}</span></td><td>${esc(selected(j.asset_id)?.name)}<span class="meta">${esc(j.problem)}</span></td><td>${pill(j.severity)}</td><td>${pill(j.status)}</td><td>${esc(j.assigned_to||'Unassigned')}</td><td>${link('order/'+j.id,'Open')}</td></tr>`).join(''),'queue')+tableFooter(rows.length,jobs().length,'work orders'):empty('No work orders found','Report an equipment fault or change your filters.');
+ return rows.length?table(['Work order','Equipment / problem','Priority','Status','Assigned team',''],pageRows(rows).map(j=>`<tr><td><strong>${esc(j.number)}</strong><span class="meta">${date(j.created_at)}</span></td><td>${esc(selected(j.asset_id)?.name)}<span class="meta">${esc(j.problem)}</span></td><td>${pill(j.severity)}</td><td>${pill(j.status)}</td><td>${esc(j.assigned_to||'Unassigned')}</td><td>${link('order/'+j.id,'Open')}</td></tr>`).join(''),'queue')+tableFooter(rows.length,'work orders'):empty('No work orders found','Report an equipment fault or change your filters.');
 }
 function getDraft(id) {
  try { return JSON.parse(localStorage.getItem('traily-fault-'+id)) || {}; } catch { return {}; }
@@ -187,21 +198,23 @@ function orderPage(id) {
  <div class="stack">${panel('Equipment record',a.id+' · '+a.department,`<div class="passport"><div class="asset-figure">${a.id==='AST-001'?asset('oxygen.jpg','class="equipment-photo" width="48" height="48"'):icon('box')}</div><div><h3>${esc(a.name)}</h3><div class="mt">${pill(a.status)}</div></div></div><div class="mt">${link('asset/'+a.id,'View Asset Health Record')}</div>`)}
  ${panel('Work order activity',o.assigned_to||'Unassigned',milestone.map(([time,title])=>`<div class="line-item">${icon('clock')}<div><strong>${esc(title)}</strong><p class="small muted">${date(time,true)}</p></div></div>`).join(''))}</div></div>`;
 }
+const regions = () => [...new Set(data.portfolio.map(f=>f.region))].sort();
+const areas = (region) => [...new Set(data.portfolio.filter(f=>region==='All states' || region===f.region).map(f=>f.area))].sort();
 function portfolio() {
  const facility=data.portfolio.find(f=>f.linked);
- return page('Portfolio / Federal Capital Territory','Facility portfolio','Approved summaries for participating facilities')
- +`<section class="card pad mb"><div class="filters"><label class="grow">Find a facility<input id="site-search" placeholder="Facility name or HFR reference"></label><label>Local government area<select id="site-area"><option>All LGAs</option>${opt(data.portfolio.map(a=>a.area))}</select></label></div><div id="site-results"></div></section>
+ return page('Portfolio','Facility portfolio',`Illustrative readiness summaries for ${data.portfolio.length} participating facilities`)
+ + `<section class="full-table mb"><div class="filters"><label class="grow">Find a facility<input id="site-search" placeholder="Facility name or HFR reference"></label><label>State or territory<select id="site-region"><option>All states</option>${opt(regions())}</select></label><label>Local government area<select id="site-area"><option>All LGAs</option>${opt(areas('All states'))}</select></label></div><div id="site-results"></div></section>
  ${panel('Facility access','Individual asset records and work orders are available to authorized facility roles.',data.role===O?roleCallout(A,`Open the facility workspace for ${facility.name}.`):link('readiness','Open facility workspace',true))}`;
 }
 function portfolioRows() {
- const q=document.querySelector('#site-search').value; const area=document.querySelector('#site-area').value;
- const rows=data.portfolio.filter(a=>search(a.name+' '+a.reference,q)&&(area==='All LGAs'||area===a.area));
- return rows.length?table(['Facility','LGA','Verified available','Critical service risk'],rows.map(f=>`<tr><td><strong>${esc(f.name)}</strong><span class="meta">${esc(f.reference)} · Read-only reference</span></td><td>${esc(f.area)}</td><td>${f.available} of ${f.total}</td><td>${f.risks}</td></tr>`).join(''),'portfolio'):empty('No facilities match','Try a different facility name or LGA.');
+ const q=document.querySelector('#site-search').value, region=document.querySelector('#site-region').value, area=document.querySelector('#site-area').value;
+ const rows=data.portfolio.filter(f=>search([f.name,f.reference,f.region,f.area].join(' '),q)&&(region==='All states'||region===f.region)&&(area==='All LGAs'||area===f.area));
+ return rows.length?table(['Facility','State / territory','LGA','Verified available','Critical service risk'],pageRows(rows).map(f=>`<tr><td><strong>${esc(f.name)}</strong><span class="meta">${esc(f.reference)} · Read-only reference</span></td><td>${esc(f.region)}</td><td>${esc(f.area)}</td><td>${f.available} of ${f.total}</td><td>${f.risks}</td></tr>`).join(''),'portfolio')+tableFooter(rows.length,'facilities'):empty('No facilities match','Try a different facility name, state, or LGA.');
 }
 function schedule() {
  const departments=[...new Set(equipment().map(a=>a.department))].sort();
  return page('Maintenance','Maintenance plan','Plan preventive maintenance and review the latest equipment checks.')
- + `<section class="full-table"><div class="table-toolbar">${tabs('service-window',['All dates','Next 7 days','Next 30 days'])}<div class="toolbar-controls"><label class="search-field">${icon('search')}<input id="schedule-search" aria-label="Search maintenance plan" placeholder="Search equipment…"></label><select id="schedule-department" aria-label="Department"><option>All departments</option>${opt(departments)}</select><select id="schedule-sort" aria-label="Sort maintenance dates"><option>Earliest first</option><option>Latest first</option></select></div></div><div id="schedule-results"></div></section>`;
+ + `<section class="full-table"><div class="table-toolbar">${tabs('service-window',['All dates','Overdue','Next 7 days','Next 30 days'])}<div class="toolbar-controls"><label class="search-field">${icon('search')}<input id="schedule-search" aria-label="Search maintenance plan" placeholder="Search equipment…"></label><select id="schedule-department" aria-label="Department"><option>All departments</option>${opt(departments)}</select><select id="schedule-sort" aria-label="Sort maintenance dates"><option>Earliest first</option><option>Latest first</option></select></div></div><div id="schedule-results"></div></section>`;
 }
 function scheduleRows() {
  const query=document.getElementById('schedule-search').value;
@@ -213,9 +226,10 @@ function scheduleRows() {
  const days=window==='Next 7 days'?7:window==='Next 30 days'?30:null;
  const rows=equipment().filter(a=>{
   const difference=(Date.parse(a.next_service)-now)/86400000;
-  return search(a.name+' '+a.id,query)&&(department==='All departments'||department===a.department)&&(days===null||(difference>=0&&difference<=days));
+  const dateMatches=window==='Overdue'?difference<0:days===null||(difference>=0&&difference<=days);
+  return search(a.name+' '+a.id,query)&&(department==='All departments'||department===a.department)&&dateMatches;
  }).sort((a,b)=>direction*a.next_service.localeCompare(b.next_service)||a.id.localeCompare(b.id));
- return rows.length?table(['Scheduled date','Equipment','Department','Criticality','Current status',''],rows.map(a=>`<tr><td><strong>${date(a.next_service)}</strong></td><td><a href="#asset/${a.id}"><strong>${esc(a.name)}</strong></a><span class="meta">${a.id}</span></td><td>${esc(a.department)}</td><td>${pill(a.criticality)}</td><td>${pill(a.status)}</td><td class="table-action">${link('asset/'+a.id,'View')}</td></tr>`).join(''),'schedule',direction===1?'ascending':'descending')+tableFooter(rows.length,equipment().length,'scheduled checks'):empty('No checks match','Choose a broader date range or department.');
+ return rows.length?table(['Scheduled date','Equipment','Department','Criticality','Current status',''],pageRows(rows).map(a=>`<tr><td><strong>${date(a.next_service)}</strong></td><td><a href="#asset/${a.id}"><strong>${esc(a.name)}</strong></a><span class="meta">${a.id}</span></td><td>${esc(a.department)}</td><td>${pill(a.criticality)}</td><td>${pill(a.status)}</td><td class="table-action">${link('asset/'+a.id,'View')}</td></tr>`).join(''),'schedule',direction===1?'ascending':'descending')+tableFooter(rows.length,'scheduled checks'):empty('No checks match','Choose a broader date range or department.');
 }
 function settings(){
  return page('Facility workspace','Facility identity and access',data.facility.name)
@@ -227,6 +241,8 @@ const nav=[['readiness','Readiness','grid'],['equipment','Assets','box'],['work'
 const breadcrumbLabels={equipment:'Assets',asset:'Assets',fault:'Assets',work:'Maintenance',order:'Maintenance',schedule:'Maintenance plan',portfolio:'Portfolio',settings:'Settings'};
 function render(){
  if(!data)return;
+ listingPage=1;
+ refreshListing=undefined;
  const route=(location.hash.slice(1)||'readiness').split('/');
  const key=data.role===O?'portfolio':route[0], target=route[1];
  const activeKey=({asset:'equipment',fault:'equipment',order:'work'})[key]||key;
@@ -239,7 +255,7 @@ function render(){
  const filters = [
   ['asset-results',assetRows,'#asset-search,#department,#asset-status,[name="equipment-category"]'],
   ['work-results',queueRows,'#work-search,[name="work-status"]'],
-  ['site-results',portfolioRows,'#site-search,#site-area'],
+  ['site-results',portfolioRows,'#site-search,#site-region,#site-area'],
   ['schedule-results',scheduleRows,'#schedule-search,#schedule-department,#schedule-sort,[name="service-window"]']
  ];
  if(globalQuery !== undefined){
@@ -248,9 +264,16 @@ function render(){
  }
  for(const [container,build,selectors] of filters){
   const output=document.getElementById(container);if(!output)continue;
-  const refresh=()=>output.innerHTML=build();
-  document.querySelectorAll(selectors).forEach(control=>control.addEventListener('input',refresh));
-  refresh();
+  refreshListing=()=>output.innerHTML=build();
+  document.querySelectorAll(selectors).forEach(control=>control.addEventListener('input',()=>{
+   if(control.id==='site-region'){
+    const area=document.getElementById('site-area');
+    area.innerHTML='<option>All LGAs</option>'+opt(areas(control.value));
+   }
+   listingPage=1;
+   refreshListing();
+  }));
+  refreshListing();
  }
 }
 async function api(path,body){
@@ -307,6 +330,12 @@ root.addEventListener('change',e=>{if(e.target.id==='role')changeRole(e.target.v
 root.addEventListener('click',e=>{
  const b=e.target.closest('button');
  if(!b)return;
+ if(b.hasAttribute('data-page')&&refreshListing){
+  listingPage=Number(b.dataset.page);
+  refreshListing();
+  document.querySelector('.table-scroll')?.focus({preventScroll:true});
+  return;
+ }
  if(b.dataset.role)changeRole(b.dataset.role);
  if(b.hasAttribute('data-save'))saveDraft(b.closest('form'));
  if(b.dataset.sample){

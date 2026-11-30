@@ -10,6 +10,57 @@ const seed = [
   ['AST-009','Suction pump','Theatres','Respiratory','High','Operational','2026-11-22','2026-12-19','2023-06-11',0],
   ['AST-010','Blood pressure monitor','Outpatient','Monitoring','Medium','Operational','2026-11-20','2026-12-15','2024-05-18',0],
 ];
+// The additional records represent equipment already counted in the facility totals.
+const extraEquipment = [
+  ['AST-011','Portable ventilator','Emergency','Respiratory','High','Out of service','2026-10-29','2026-11-27','2023-05-17',32000],
+  ['AST-012','Patient monitor','Intensive Care','Monitoring','High','Needs attention','2026-11-08','2026-11-30','2024-01-26',16000],
+  ['AST-013','Steam sterilizer','Sterile Services','Sterilization','High','Out of service','2026-11-07','2026-12-02','2022-03-10',48000],
+  ['AST-014','Defibrillator','Theatres','Resuscitation','High','Operational','2026-11-20','2026-12-03','2024-02-01',12000],
+  ['AST-015','Centrifuge','Laboratory','Diagnostics','Medium','Needs attention','2026-11-04','2026-12-05','2023-03-11',8000],
+  ['AST-016','Vaccine refrigerator','Pharmacy','Cold chain','High','Out of service','2026-11-01','2026-12-06','2023-10-07',19500],
+  ['AST-017','Digital X-ray unit','Radiology','Imaging','High','Needs attention','2026-11-16','2026-12-07','2021-09-16',88000],
+  ['AST-018','Electric delivery bed','Maternity','Patient care','Medium','Operational','2026-11-24','2026-12-08','2023-01-20',4800],
+  ['AST-019','Water treatment pump','Facilities & Utilities','Water','High','Out of service','2026-11-04','2026-12-10','2022-05-19',22000],
+  ['AST-020','Syringe pump','Intensive Care','Infusion','High','Needs attention','2026-11-03','2026-12-12','2024-06-02',14500],
+  ['AST-021','Dental suction unit','Dental','Respiratory','Medium','Operational','2026-11-26','2026-12-15','2024-01-08',7500],
+  ['AST-022','Ward medication cart','Pharmacy','Patient care','Low','Operational','2026-11-27','2026-12-17','2024-11-14',4500],
+  ['AST-023','Isolation-room airflow monitor','Facilities & Utilities','Monitoring','High','Not verified','2026-10-30','2026-12-21','2023-10-09',0],
+  ['AST-024','Portable spirometer','Outpatient','Diagnostics','Medium','Not verified','2026-11-11','2027-01-05','2024-09-10',0]
+];
+const facilitySamples = [
+  ['North District Hospital','FCT','Bwari',6,8,0],
+  ['Capital General Hospital','FCT','Gwagwalada',5,8,1],
+  ['Abaji Community Hospital','FCT','Abaji',19,24,1],
+  ['Kuje District Hospital','FCT','Kuje',32,37,0],
+  ['Kwali Specialist Centre','FCT','Kwali',21,29,2],
+  ['East Ridge General Hospital','Kaduna','Kaduna North',42,50,1],
+  ['Zaria District Hospital','Kaduna','Zaria',37,45,1],
+  ['Kano Central Community Hospital','Kano','Kano Municipal',51,58,0],
+  ['Dala Diagnostic Centre','Kano','Dala',18,22,1],
+  ['Ikeja Metropolitan Hospital','Lagos','Ikeja',83,94,2],
+  ['Harbour District Hospital','Lagos','Apapa',33,37,0],
+  ['Riverside General Hospital','Rivers','Port Harcourt',58,69,2],
+  ['Garden District Health Centre','Rivers','Obio-Akpor',27,30,0],
+  ['Lakeview District Hospital','Plateau','Jos North',31,42,2]
+];
+const orderSamples = [
+  ['AST-011','New','High',29,'Ventilator display fails during startup','Emergency equipment availability is reduced.'],
+  ['AST-013','New','High',28,'Sterilizer cycle stops before completion','This sterilizer is unavailable for planned loads.'],
+  ['AST-015','New','Medium',27,'Centrifuge vibration during operation','Some laboratory workloads have been reassigned.'],
+  ['AST-012','In progress','Medium',27,'Patient monitor battery does not hold charge','Mobile monitoring capacity is reduced.'],
+  ['AST-016','In progress','High',26,'Refrigerator temperature alarm recurs','Pharmacy shifted stock to backup storage.'],
+  ['AST-017','In progress','Medium',25,'X-ray workstation loses network connection','Intermittent delays transferring images.'],
+  ['AST-019','Pending verification','High',24,'Water treatment pump controller fault','Backup pump is supporting the facility.','Replaced the controller and logged an equipment check.','Pump controller',42500],
+  ['AST-020','Pending verification','Medium',23,'Syringe pump display flickers','The unit remains held for supervisor review.','Replaced the display connector and completed a bench check.','Display connector',9500],
+  ['AST-014','Verified','High',19,'Defibrillator self-test warning','Theatres used a backup unit until closure.','Replaced the battery and logged the self-test.','Battery pack',28000],
+  ['AST-018','Verified','Medium',20,'Delivery bed height control fails','One maternity bed was unavailable.','Replaced the pendant and recorded movement checks.','Hand control',12500],
+  ['AST-021','Verified','Medium',21,'Dental suction unit loses vacuum','The dental room shared backup equipment.','Replaced the vacuum seal and logged the equipment check.','Vacuum seal',6500],
+  ['AST-022','Verified','Low',22,'Medication cart drawer latch sticks','One drawer could not be secured reliably.','Replaced the latch and checked drawer operation.','Drawer latch',4200]
+];
+const baseline = {'Operational':210,'Needs attention':28,'Out of service':10,'Not verified':2};
+const background = {...baseline};
+for (const asset of [...seed,...extraEquipment]) background[asset[5]]--;
+
 const roles = ['Facility Administrator','Biomedical Engineer','Facility Supervisor','State Oversight'];
 const allowed = (role, ...accepted) => {
   if (!accepted.includes(role)) throw error(403, 'Switch to the required role to complete this action.');
@@ -24,15 +75,38 @@ const time = () => new Date().toISOString();
 const facility = {name:'Central Teaching Hospital (Demo)', reference:'HFR-DEMO-001', location:'Abuja, FCT'};
 const read = (db, sql, ...params) => db.prepare(sql).bind(...params);
 const success = (body, status = 200) => Response.json(body, {status, headers:{'Cache-Control':'no-store'}});
-const ticket = row => ({...row, number:`WO-DEMO-${String(row.id + 183).padStart(4,'0')}`});
+const ticket = row => ({...row, number:`WO-DEMO-${String(row.id < 0 ? -row.id : row.id + 183).padStart(4,'0')}`});
+
+async function seedWorkspace(db) {
+  // The last asset is inserted in the same batch as the sample orders.
+  if (await read(db,"SELECT id FROM assets WHERE id='AST-024'").first()) return;
+  const statements = [...seed,...extraEquipment].map(asset =>
+    read(db,'INSERT OR IGNORE INTO assets VALUES (?,?,?,?,?,?,?,?,?,?)', ...asset)
+  );
+  for (const [index, sample] of orderSamples.entries()) {
+    const [asset, status, severity, day, problem, impact, repair, part, cost] = sample;
+    const stamp = (date, hour) => `2026-11-${date}T${hour}:00:00.000Z`;
+    const assigned = status !== 'New';
+    const verified = status === 'Verified';
+    statements.push(read(db,`INSERT OR IGNORE INTO orders
+      (id,request_key,asset_id,problem,impact,severity,status,reporter,created_at,assigned_at,assigned_to,
+       repair,part,cost,check_result,evidence,submitted_at,verified_at,verification_note,verified_by)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      -101-index,`seed:expanded-v1:${asset}`,asset,problem,impact,severity,status,'Facility Administrator',stamp(day,'08'),
+      assigned?stamp(day,'09'):null,assigned?'Biomedical Engineering':null,
+      repair??null,part??null,cost??null,
+      repair?'Engineering documented a functional check.':null,repair?`DEMO-CHECK-${asset}`:null,
+      repair?stamp(day+1,'10'):null,verified?stamp(day+2,'11'):null,
+      verified?'Reviewed the documented functional check and approved closure.':null,verified?'Facility Supervisor':null));
+  }
+  await db.batch(statements);
+}
 
 async function snapshot(db) {
-  if (!(await read(db, 'SELECT id FROM assets LIMIT 1').first())) {
-    await db.batch(seed.map(asset => read(db, 'INSERT OR IGNORE INTO assets VALUES (?,?,?,?,?,?,?,?,?,?)', ...asset)));
-  }
+  await seedWorkspace(db);
   const [assets, orders] = await Promise.all([
     read(db,'SELECT * FROM assets ORDER BY id').all(),
-    read(db,'SELECT * FROM orders ORDER BY id DESC').all()
+    read(db,'SELECT * FROM orders ORDER BY created_at DESC, id DESC').all()
   ]);
   const work = orders.results.map(ticket);
   const latest = new Map();
@@ -42,7 +116,7 @@ async function snapshot(db) {
     const accumulated = work.filter(o => o.asset_id === item.id && o.status === 'Verified').reduce((sum, o) => sum + o.cost, item.cost);
     return {...item, status:order ? order.status === 'Verified' ? 'Operational' : item.initial_status === 'Out of service' || order.severity === 'High' ? 'Out of service' : 'Needs attention' : item.initial_status, cost:accumulated, last_check:order?.verified_at ?? null};
   });
-  const totals = equipment.reduce((a, e) => ({...a,[e.status]:(a[e.status] ?? 0)+1}), {'Operational':204,'Needs attention':27,'Out of service':9,'Not verified':0});
+  const totals = equipment.reduce((a, e) => ({...a,[e.status]:(a[e.status] ?? 0)+1}), background);
   const oxygen = equipment.find(e => e.id === 'AST-001');
   const risks = oxygen.status === 'Operational' ? 0 : 1;
   return {equipment, work, totals, risks};
@@ -62,9 +136,10 @@ export async function api(request, env) {
     if (request.method === 'GET' && url.pathname === '/api/workspace') {
       const {equipment,work,totals,risks} = await snapshot(db);
       const base = {role, roles, facility, totals, risks, asOf:time(), portfolio:[
-        {name:facility.name, reference:facility.reference, area:'AMAC', available:totals.Operational, total:Object.values(totals).reduce((a,b)=>a+b,0), risks, linked:true},
-        {name:'North District Hospital (Demo)', reference:'HFR-DEMO-002', area:'Bwari', available:6,total:8,risks:0},
-        {name:'Capital General Hospital (Demo)', reference:'HFR-DEMO-003',area:'Gwagwalada',available:5,total:8,risks:1}
+        {name:facility.name, reference:facility.reference, region:'FCT',area:'AMAC', available:totals.Operational, total:Object.values(totals).reduce((a,b)=>a+b,0), risks, linked:true},
+        ...facilitySamples.map(([name,region,area,available,total,risks],i)=>({
+          name:`${name} (Demo)`,reference:`HFR-DEMO-${String(i+2).padStart(3,'0')}`,region,area,available,total,risks
+        }))
       ]};
       return success(role === 'State Oversight' ? base : {...base,equipment,work});
     }
@@ -87,6 +162,7 @@ export async function api(request, env) {
       const key = value(data,'requestKey',80);
       if (!['High','Medium','Low'].includes(data.severity)) throw error(400,'Select a priority.');
       if (!(await read(db,'SELECT id FROM assets WHERE id=?',asset).first())) throw error(404,'Equipment record not found.');
+      if (key.startsWith('seed:')) throw error(400,'This draft key is reserved.');
       let order = await read(db,'SELECT * FROM orders WHERE request_key=?',key).first();
       if (order) {
         if (order.asset_id !== asset) throw error(409,'This draft key is already in use.');
@@ -103,7 +179,7 @@ export async function api(request, env) {
       }
       return success({order:ticket(order)},201);
     }
-    const operation = url.pathname.match(/^\/api\/orders\/(\d+)\/(assign|repair|verify)$/);
+    const operation = url.pathname.match(/^\/api\/orders\/(-?\d+)\/(assign|repair|verify)$/);
     if (!operation) throw error(404,'This action was not found.');
     const id = Number(operation[1]);
     let result;

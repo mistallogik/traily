@@ -5,6 +5,12 @@ import worker from '../dist/server/index.js';
 
 test('persistent maintenance record and authorization', async () => {
  const db=openLocalDatabase(':memory:');
+ // Simulate an upgrade where workspace assets and a work order already exist.
+ await db.prepare("INSERT INTO assets VALUES (?,?,?,?,?,?,?,?,?,?)").bind(
+  'AST-003','Generator','Facilities & Utilities','Power','High','Needs attention','2026-11-03','2026-11-28','2022-06-30',64500
+ ).run();
+ await db.prepare(`INSERT INTO orders (id,request_key,asset_id,problem,impact,severity,status,reporter,created_at)
+  VALUES (40,'existing-live-order','AST-003','Existing order','Routine follow-up','Medium','New','Facility Administrator','2026-11-18T08:00:00Z')`).bind().run();
  const root='https://traily.test';
  const call=async(p,body,user='test-admin')=>{
   const headers={'oai-authenticated-user-id':user};
@@ -15,10 +21,22 @@ test('persistent maintenance record and authorization', async () => {
  try {
   const [,start]=await call('workspace');
   assert.equal(start.totals.Operational,210);
+  assert.equal(start.totals['Not verified'],2);
+  assert.equal(start.equipment.length,24);
+  assert.equal(start.portfolio.length,15);
+  assert.equal(new Set(start.portfolio.map(f=>f.region)).size,6);
+  assert.equal(start.work.filter(o=>o.id<0).length,12);
+  assert.deepEqual(new Set(start.work.map(o=>o.status)),new Set(['New','In progress','Pending verification','Verified']));
+  assert.equal(start.work.find(o=>o.id===40).problem,'Existing order');
+  const sample=start.work.find(o=>o.id<0&&o.status==='New');
+  assert.equal((await call('orders/'+sample.id+'/assign',{}))[1].order.status,'In progress');
+  const [,reload]=await call('workspace');
+  assert.equal(reload.work.length,start.work.length);
+  assert.equal(reload.work.find(o=>o.id===sample.id).status,'In progress');
   const fault={asset:'AST-001',problem:'Power failure',impact:'Emergency bay capacity reduced',severity:'High',requestKey:'test-order-1'};
   const [status,result]=await call('orders',fault);
   assert.equal(status,201);
-  assert.equal(result.order.number,'WO-DEMO-0184');
+  assert.equal(result.order.number,'WO-DEMO-0224');
   const id=result.order.id;
   assert.equal((await call('orders',fault))[1].order.id,id);
   assert.equal((await call('orders',{...fault,requestKey:'second-order'}))[0],409);
@@ -35,7 +53,7 @@ test('persistent maintenance record and authorization', async () => {
   assert.equal(final.totals['Out of service'],9);
   assert.equal(final.risks,0);
   assert.equal(final.equipment[0].cost,38500);
-  assert.equal(final.work[0].verified_by,'Facility Supervisor');
+  assert.equal(final.work.find(o=>o.id===id).verified_by,'Facility Supervisor');
   await call('role',{role:'State Oversight'},'test-oversight');
   const [,overview]=await call('workspace',undefined,'test-oversight');
   assert.equal(overview.portfolio[0].available,211);

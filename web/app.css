@@ -268,3 +268,8 @@ hr { border: 0; border-top: 1px solid var(--stroke-soft); margin: 16px 0; }
   .pinned-asset { align-items: flex-start; flex-direction: column; }
   .full-table th { font-size: 12px; }
 }
+
+.pager { display: flex; align-items: center; gap: 8px; }
+.pager button { min-height: 32px; padding: 4px 8px; }
+.pager .page-current { min-width: 48px; padding-inline: 6px; white-space: nowrap; }
+@media (max-width: 600px) { .table-footer { grid-template-columns: 1fr auto; gap: 8px; } .table-footer > :last-child { display: none; } }
