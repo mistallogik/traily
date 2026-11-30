@@ -276,8 +276,14 @@ function render(){
   refreshListing();
  }
 }
+const browserDemo = document.querySelector('script[data-browser-demo]');
+let demoApi;
 async function api(path,body){
- const response=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const request = new Request(new URL('/api/'+path,location.origin),body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(browserDemo && !demoApi){
+  demoApi = await import('/demo-storage.js').then(module=>module.openBrowserDemo());
+ }
+ const response = await (browserDemo ? demoApi(request) : fetch(request));
  const reply=await response.json().catch(()=>({error:'The workspace is currently unavailable.'}));
  if(!response.ok)throw Error(reply.error||'Something went wrong.');
  return reply;
@@ -363,7 +369,7 @@ root.addEventListener('submit',async e=>{
    let response;
    if(kind==='fault'){
      const draft=saveDraft(form,true);
-     if(!navigator.onLine)throw Error('Saved on this device. Reconnect and submit to receive a work-order number.');
+     if(!browserDemo && !navigator.onLine)throw Error('Saved on this device. Reconnect and submit to receive a work-order number.');
      response=await api('orders',{...draft,asset:id});
      try {localStorage.removeItem('traily-fault-'+id);} catch {}
    } else{

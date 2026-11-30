@@ -15,6 +15,19 @@ if (Object.hasOwn(binary,'/assets/sharp-grotesk-medium-20.woff2')) {
 }
 if (process.argv.includes('--vercel')) {
   await mkdir('dist/vercel',{recursive:true});
+  const output = 'dist/vercel/';
+  const demoPage = assets['/'].replace(
+    '<script src="/app.js" defer></script>',
+    '<script src="/sql-wasm.js" defer></script>\n  <script src="/app.js" type="module" data-browser-demo></script>'
+  );
+  const migration = await readFile('drizzle/0000_facility.sql','utf8');
+  await writeFile(output+'index.html',demoPage);
+  await writeFile(output+'demo-schema.js','export default '+JSON.stringify(migration)+';\n');
+  await copyFile('server/model.js',output+'demo-model.js');
+  await copyFile('web/demo-storage.js',output+'demo-storage.js');
+  await copyFile('node_modules/sql.js/dist/sql-wasm.js',output+'sql-wasm.js');
+  await copyFile('node_modules/sql.js/dist/sql-wasm.wasm',output+'sql-wasm.wasm');
+  await copyFile('node_modules/sql.js/LICENSE',output+'sql-js-LICENSE.txt');
   await writeFile('dist/vercel/app.css',assets['/app.css']);
   await copyFile('web/app.js','dist/vercel/app.js');
   await cp('web/assets','dist/vercel/assets',{recursive:true});
