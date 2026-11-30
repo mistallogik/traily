@@ -29,6 +29,15 @@ npm run build
 npm test
 ```
 
+## Deploy the demo on Vercel
+
+1. Import this repository into Vercel with the repository root as the Root Directory. The checked-in `vercel.json` defines the build, static output, and API routes.
+2. Connect a new Turso database to the project. Configure `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for the Vercel environment you intend to deploy. The token needs read and write access to this database.
+3. Set `TRAILY_DEMO_PASSWORD` as a sensitive Vercel environment variable. Use a randomly generated password of at least 16 characters.
+4. Deploy and open the site. Sign in as `traily` with your demo password. The first API request creates the schema and seeds the sample records. Use a separate Turso database for previews if you want preview edits isolated from the production demo.
+
+This setup uses a shared password and a single demo workspace. Everyone with the password shares the same records and role selector. Keep this deployment for fictional demo data. The existing Sites deployment uses its own sign-in and database.
+
 ## Design system
 
 The workspace uses the approved Traily V2 desktop grid, AlignUI table dimensions,
