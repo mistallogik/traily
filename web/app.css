@@ -339,9 +339,6 @@ hr { border: 0; border-top: 1px solid var(--stroke-soft); margin: 16px 0; }
 }
 .facility-facts dt { color: var(--text-sub); font-size: 14px; margin-bottom: 4px; }
 .facility-facts dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
-.table-facilityAssets table { min-width: 0; }
-.facility-asset-total th,.facility-asset-total td { background: var(--bg-soft); font-weight: 600; }
-.facility-asset-total th { text-transform: none; color: var(--text-strong); }
 .breadcrumbs { min-width: 0; }
 .breadcrumbs > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 

@@ -32,7 +32,8 @@ const opt = (values, current='') => values.map(v=>`<option ${v===current?'select
 const page = (_context,title,desc='',actions='') => `<header class="page"><div><h1>${esc(title)}</h1>${desc?`<p class="sub">${esc(desc)}</p>`:''}</div><div class="actions page-actions"><span class="demo-stamp">Illustrative demo data</span>${actions}</div></header>`;
 const widths = {
  services:[26,24,33,17], equipment:[22.4,13.9,12.7,10.9,15.4,16,8.7],
- queue:[17.5,29,13,16,16.5,8], schedule:[18,23,18,13,18,10], portfolio:[30,21,15,11,13,10], facilityAssets:[70,30]
+ queue:[17.5,29,13,16,16.5,8], schedule:[18,23,18,13,18,10], portfolio:[30,21,15,11,13,10],
+ 'facility-assets':[32,29,23,16]
 };
 const table = (labels, body, kind='', sort='') => {
  const columns = widths[kind];
@@ -42,7 +43,7 @@ const table = (labels, body, kind='', sort='') => {
  const group=columns?`<colgroup>${columns.map(n=>`<col style="width:${n}%">`).join('')}</colgroup>`:'';
  return `<div class="table-scroll ${kind?'table-'+kind:''}" tabindex="0" role="region" aria-label="${esc(labels.filter(Boolean).join(', '))}"><table>${group}<thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div>`;
 };
-const tabs = (name, choices, selected=choices[0]) => `<fieldset class="segments" aria-label="${esc(name)}">${choices.map(choice=>`<label><input type="radio" name="${name}" value="${esc(choice)}" ${selected===choice?'checked':''}><span>${esc(choice)}</span></label>`).join('')}</fieldset>`;
+const tabs = (name, choices, selected=choices[0], label=name) => `<fieldset class="segments" aria-label="${esc(label)}">${choices.map(choice=>`<label><input type="radio" name="${name}" value="${esc(choice)}" ${selected===choice?'checked':''}><span>${esc(choice)}</span></label>`).join('')}</fieldset>`;
 function pageRows(rows) {
  const offset=(listingPage-1)*pageSize;
  return rows.slice(offset,offset+pageSize);
@@ -311,18 +312,55 @@ function updatePortfolioFilters(control) {
  if(control.id==='site-area')portfolioView.area=control.value;
  portfolioView.page=1;
 }
+const facilityAssetGroups = {
+ 'Clinical equipment': {
+  categories:equipmentGroups.Clinical, code:'CLN',
+  examples:[['Infusion pump','Inpatient care'],['Patient monitor','Emergency'],['Suction pump','Theatres'],['Examination couch','Outpatient'],['Oxygen concentrator','Inpatient care']]
+ },
+ 'Diagnostics & imaging': {
+  categories:equipmentGroups.Diagnostics, code:'DIA',
+  examples:[['Benchtop centrifuge','Laboratory'],['Ultrasound system','Radiology'],['Hematology analyser','Laboratory'],['Laboratory microscope','Laboratory'],['Digital X-ray unit','Radiology']]
+ },
+ 'Utilities & infrastructure': {
+  categories:equipmentGroups.Utilities, code:'UTL',
+  examples:[['Standby generator','Facilities & Utilities'],['Water transfer pump','Facilities & Utilities'],['Solar inverter','Facilities & Utilities'],['Backup power supply','Facilities & Utilities']]
+ },
+ 'Cold chain': {
+  categories:equipmentGroups['Cold chain'], code:'CLD',
+  examples:[['Vaccine refrigerator','Pharmacy'],['Medical freezer','Pharmacy'],['Medicine refrigerator','Pharmacy'],['Vaccine carrier','Immunization']]
+ }
+};
+function facilityInventory(facility, tracked) {
+ const siteId=facility.reference.split('-').at(-1);
+ return facility.assetBreakdown.flatMap(({category,count})=>{
+  const {categories,code,examples}=facilityAssetGroups[category];
+  const records=tracked.filter(a=>categories.includes(a.category)).map(a=>({...a,group:category,tracked:true}));
+  // The sample rows fill out the inventory counts without duplicating detailed workspace records.
+  const samples=Array.from({length:Math.max(0,count-records.length)},(_,index)=>{
+   const [name,department]=examples[index%examples.length];
+   return {id:`EQ-${siteId}-${code}-${String(index+1).padStart(3,'0')}`,name,department,group:category};
+  });
+  return [...records,...samples];
+ });
+}
+function facilityAssetRows(inventory) {
+ const group=document.querySelector('[name="facility-asset-category"]:checked').value;
+ const rows=group==='All'?inventory:inventory.filter(a=>a.group===group);
+ if(!rows.length)return empty('No assets in this category','Choose another category to see this facility’s equipment.');
+ return table(['Equipment','Category','Department','Record'],pageRows(rows).map(a=>`<tr>
+  <td>${a.tracked?`<a href="#${assetPath(a.id)}"><strong>${esc(a.name)}</strong></a>`:`<strong>${esc(a.name)}</strong>`}<span class="meta">${esc(a.id)}</span></td>
+  <td>${esc(a.group)}</td><td>${esc(a.department)}</td><td>${a.tracked?link(assetPath(a.id),'View'):'<span class="muted">Sample inventory</span>'}</td>
+ </tr>`).join(''),'facility-assets')+tableFooter(rows.length,'assets');
+}
 function facilityDetail(reference) {
  const facility=facilityByReference(reference);
  if(!facility)return page('Portfolio','Facility unavailable','Choose a facility from the portfolio.',link('portfolio','Back to portfolio'));
- const tracked = facility.linked && data.role!==O ? equipment() : [];
  const summary=[['Total assets',facility.total,'Across all equipment categories'],['Verified available',facility.available,`Of ${nf.format(facility.total)} total assets`],['Critical service risks',facility.risks,facility.risks===1?'Service at risk':'Services at risk']];
- const categoryRows=facility.assetBreakdown.map(({category,count})=>`<tr><td>${esc(category)}</td><td>${nf.format(count)}</td></tr>`).join('');
  return page('Portfolio',facility.name,`${facility.location} · ${facility.zone}`,link('portfolio','Back to portfolio'))
  +`<div class="register-summary">${summary.map(([label,value,note])=>`<section class="card metric"><div class="micro">${label}</div><div class="metric-value"><strong class="number">${nf.format(value)}</strong><span class="small muted">${note}</span></div></section>`).join('')}</div>
  ${panel('Facility information','',`<dl class="facility-facts">${[['Location',facility.location],['Region',facility.zone],['State or territory',facility.region],['Local government area',facility.area],['Registry reference',facility.reference]].map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`,'mb')}
- <section class="full-table facility-assets mb"><div class="asset-section-heading"><div><h2>Assets by category</h2><p class="sub">Equipment counts for this facility</p></div></div>
- ${table(['Equipment category','Assets'],categoryRows+`<tr class="facility-asset-total"><th scope="row">Total assets</th><td>${nf.format(facility.total)}</td></tr>`,'facilityAssets')}</section>
- ${tracked.length?`<section class="full-table"><div class="asset-section-heading"><div><h2>Tracked asset records</h2><p class="sub">Detailed workspace records for ${nf.format(tracked.length)} of the facility’s ${nf.format(facility.total)} assets.</p></div></div><div id="facility-asset-results"></div></section>`:''}`;
+ <section class="full-table" aria-labelledby="facility-assets-title"><div class="asset-section-heading"><h2 id="facility-assets-title">Assets</h2></div>
+ ${data.role===O?'<p class="sub">Individual asset records are available in the facility roles.</p>':`<div class="table-toolbar">${tabs('facility-asset-category',['All',...facility.assetBreakdown.map(({category})=>category)],'All','Asset category')}</div><div id="facility-asset-results"></div>`}</section>`;
 }
 function schedule() {
  const departments=[...new Set(equipment().map(a=>a.department))].sort();
@@ -372,9 +410,13 @@ function render(){
   ['asset-results',assetRows,'#asset-search,#department,#asset-status,[name="equipment-category"]'],
   ['work-results',queueRows,'#work-search,[name="work-status"]'],
   ['site-results',portfolioRows,'#site-search,#site-zone,#site-region,#site-area'],
-  ['facility-asset-results',()=>equipmentTable(equipment()),''],
   ['schedule-results',scheduleRows,'#schedule-search,#schedule-department,#schedule-sort,[name="service-window"]']
  ];
+ const facility=key==='facility'&&data.role!==O?facilityByReference(target):null;
+ if(facility){
+  const inventory=facilityInventory(facility,facility.linked?equipment():[]);
+  filters.push(['facility-asset-results',()=>facilityAssetRows(inventory),'[name="facility-asset-category"]']);
+ }
  if(globalQuery !== undefined){
   const field=document.getElementById(data.role===O?'site-search':'asset-search');
   if(field){
