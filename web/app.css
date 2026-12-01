@@ -329,3 +329,25 @@ hr { border: 0; border-top: 1px solid var(--stroke-soft); margin: 16px 0; }
 .gallery-expanded { display: block; width: 100%; max-height: 75vh; object-fit: contain; background: var(--bg-soft); }
 @media (max-width: 980px) { .asset-overview { grid-template-columns: 1fr; } }
 @media (max-width: 450px) { .asset-tabs a { font-size: 12px; padding-inline: 4px; } }
+
+.table-portfolio .facility-name { color: var(--green-text); }
+.facility-facts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+}
+.facility-facts dt { color: var(--text-sub); font-size: 14px; margin-bottom: 4px; }
+.facility-facts dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.table-facilityAssets table { min-width: 0; }
+.facility-asset-total th,.facility-asset-total td { background: var(--bg-soft); font-weight: 600; }
+.facility-asset-total th { text-transform: none; color: var(--text-strong); }
+.breadcrumbs { min-width: 0; }
+.breadcrumbs > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 1060px) {
+  .facility-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .facility-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

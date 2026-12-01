@@ -32,7 +32,7 @@ const opt = (values, current='') => values.map(v=>`<option ${v===current?'select
 const page = (_context,title,desc='',actions='') => `<header class="page"><div><h1>${esc(title)}</h1>${desc?`<p class="sub">${esc(desc)}</p>`:''}</div><div class="actions page-actions"><span class="demo-stamp">Illustrative demo data</span>${actions}</div></header>`;
 const widths = {
  services:[26,24,33,17], equipment:[22.4,13.9,12.7,10.9,15.4,16,8.7],
- queue:[17.5,29,13,16,16.5,8], schedule:[18,23,18,13,18,10], portfolio:[34,12,18,19,17]
+ queue:[17.5,29,13,16,16.5,8], schedule:[18,23,18,13,18,10], portfolio:[30,21,15,11,13,10], facilityAssets:[70,30]
 };
 const table = (labels, body, kind='', sort='') => {
  const columns = widths[kind];
@@ -112,8 +112,11 @@ function assetRows() {
  const s=document.querySelector('#asset-status').value;
  const group=document.querySelector('[name="equipment-category"]:checked').value;
  const rows=equipment().filter(a=>search([a.name,a.id,a.department].join(' '),q)&&(d==='All departments'||d===a.department)&&(s==='All statuses'||s===a.status)&&(group==='All'||equipmentGroups[group].includes(a.category)));
+ return rows.length?equipmentTable(rows):empty('No equipment matches','Try another name, department, or status.');
+}
+function equipmentTable(rows) {
  const result=table(['Equipment','Department','Category','Criticality','Status','Last service',''],pageRows(rows).map(a=>`<tr><td><a href="#asset/${a.id}"><strong>${esc(a.name)}</strong></a><span class="meta">${a.id}</span></td><td>${esc(a.department)}</td><td>${esc(a.category)}</td><td>${esc(a.criticality)}</td><td>${pill(a.status)}</td><td class="muted">${date(a.service_date)}</td><td class="table-action">${link('asset/'+a.id,'View')}</td></tr>`).join(''),'equipment');
- return rows.length?result+tableFooter(rows.length,'tracked assets'):empty('No equipment matches','Try another name, department, or status.');
+ return result+tableFooter(rows.length,'tracked assets');
 }
 const recordTabs = {overview:'Overview', health:'Health record', orders:'Work orders', documents:'Documents'};
 let gallery = { id:null, filter:'All photos', index:0 };
@@ -270,18 +273,56 @@ function orderPage(id) {
  <div class="stack">${panel('Equipment record',a.id+' · '+a.department,`<div class="passport"><div class="asset-figure">${a.id==='AST-001'?asset('oxygen.jpg','class="equipment-photo" width="48" height="48"'):icon('box')}</div><div><h3>${esc(a.name)}</h3><div class="mt">${pill(a.status)}</div></div></div><div class="mt">${link('asset/'+a.id+'/health','View Asset Health Record')}</div>`)}
  ${panel('Work order activity',o.assigned_to||'Unassigned',milestone.map(([time,title])=>`<div class="line-item">${icon('clock')}<div><strong>${esc(title)}</strong><p class="small muted">${date(time,true)}</p></div></div>`).join(''))}</div></div>`;
 }
-const regions = () => [...new Set(data.portfolio.map(f=>f.region))].sort();
-const areas = (region) => [...new Set(data.portfolio.filter(f=>region==='All states' || region===f.region).map(f=>f.area))].sort();
+const portfolioView = { query:'', zone:'All regions', state:'All states', area:'All LGAs', page:1 };
+const facilityByReference = reference => data.portfolio.find(f=>f.reference===reference);
+const facilityValues = (facilities,field) => [...new Set(facilities.map(f=>f[field]))].sort();
+const zoneFacilities = () => data.portfolio.filter(f=>portfolioView.zone==='All regions'||portfolioView.zone===f.zone);
+const facilityStates = () => facilityValues(zoneFacilities(),'region');
+const facilityAreas = () => facilityValues(zoneFacilities().filter(f=>portfolioView.state==='All states'||portfolioView.state===f.region),'area');
 function portfolio() {
- const facility=data.portfolio.find(f=>f.linked);
- return page('Portfolio','Facility portfolio',`Illustrative readiness summaries for ${data.portfolio.length} participating facilities`)
- + `<section class="full-table mb"><div class="filters"><label class="grow">Find a facility<input id="site-search" placeholder="Facility name or HFR reference"></label><label>State or territory<select id="site-region"><option>All states</option>${opt(regions())}</select></label><label>Local government area<select id="site-area"><option>All LGAs</option>${opt(areas('All states'))}</select></label></div><div id="site-results"></div></section>
- ${panel('Facility access','Individual asset records and work orders are available to authorized facility roles.',data.role===O?roleCallout(A,`Open the facility workspace for ${facility.name}.`):link('readiness','Open facility workspace',true))}`;
+ return page('Portfolio','Facility portfolio',`Regions, locations, and equipment counts for ${data.portfolio.length} facilities`)
+ + `<section class="full-table"><div class="filters">
+ <label class="grow">Find a facility<input id="site-search" placeholder="Name, location, or HFR reference" value="${esc(portfolioView.query)}"></label>
+ <label>Region<select id="site-zone">${opt(['All regions',...facilityValues(data.portfolio,'zone')],portfolioView.zone)}</select></label>
+ <label>State or territory<select id="site-region">${opt(['All states',...facilityStates()],portfolioView.state)}</select></label>
+ <label>Local government area<select id="site-area">${opt(['All LGAs',...facilityAreas()],portfolioView.area)}</select></label>
+ </div><div id="site-results"></div></section>`;
 }
 function portfolioRows() {
- const q=document.querySelector('#site-search').value, region=document.querySelector('#site-region').value, area=document.querySelector('#site-area').value;
- const rows=data.portfolio.filter(f=>search([f.name,f.reference,f.region,f.area].join(' '),q)&&(region==='All states'||region===f.region)&&(area==='All LGAs'||area===f.area));
- return rows.length?table(['Facility','State / territory','LGA','Verified available','Critical service risk'],pageRows(rows).map(f=>`<tr><td><strong>${esc(f.name)}</strong><span class="meta">${esc(f.reference)} · Read-only reference</span></td><td>${esc(f.region)}</td><td>${esc(f.area)}</td><td>${f.available} of ${f.total}</td><td>${f.risks}</td></tr>`).join(''),'portfolio')+tableFooter(rows.length,'facilities'):empty('No facilities match','Try a different facility name, state, or LGA.');
+ const { query, state, area } = portfolioView;
+ const rows=zoneFacilities().filter(f=>search([f.name,f.reference,f.location,f.zone,f.area].join(' '),query)&&(state==='All states'||state===f.region)&&(area==='All LGAs'||area===f.area));
+ return rows.length?table(['Facility','Location','Region','Total assets','Verified available','Critical risks'],pageRows(rows).map(f=>`<tr>
+ <td><a class="facility-name" href="#facility/${esc(f.reference)}"><strong>${esc(f.name)}</strong></a><span class="meta">${esc(f.reference)}</span></td>
+ <td>${esc(f.location)}<span class="meta">${esc(f.area)} LGA</span></td><td>${esc(f.zone)}</td><td>${nf.format(f.total)}</td><td>${nf.format(f.available)}</td><td>${f.risks}</td>
+ </tr>`).join(''),'portfolio')+tableFooter(rows.length,'facilities'):empty('No facilities match','Try a different facility name, region, state, or LGA.');
+}
+function updatePortfolioFilters(control) {
+ if(control.id==='site-search')portfolioView.query=control.value;
+ if(control.id==='site-zone'){
+  portfolioView.zone=control.value;
+  portfolioView.state='All states';
+  document.getElementById('site-region').innerHTML=opt(['All states',...facilityStates()]);
+ }
+ if(control.id==='site-zone'||control.id==='site-region'){
+  portfolioView.state=document.getElementById('site-region').value;
+  portfolioView.area='All LGAs';
+  document.getElementById('site-area').innerHTML=opt(['All LGAs',...facilityAreas()]);
+ }
+ if(control.id==='site-area')portfolioView.area=control.value;
+ portfolioView.page=1;
+}
+function facilityDetail(reference) {
+ const facility=facilityByReference(reference);
+ if(!facility)return page('Portfolio','Facility unavailable','Choose a facility from the portfolio.',link('portfolio','Back to portfolio'));
+ const tracked = facility.linked && data.role!==O ? equipment() : [];
+ const summary=[['Total assets',facility.total,'Across all equipment categories'],['Verified available',facility.available,`Of ${nf.format(facility.total)} total assets`],['Critical service risks',facility.risks,facility.risks===1?'Service at risk':'Services at risk']];
+ const categoryRows=facility.assetBreakdown.map(({category,count})=>`<tr><td>${esc(category)}</td><td>${nf.format(count)}</td></tr>`).join('');
+ return page('Portfolio',facility.name,`${facility.location} · ${facility.zone}`,link('portfolio','Back to portfolio'))
+ +`<div class="register-summary">${summary.map(([label,value,note])=>`<section class="card metric"><div class="micro">${label}</div><div class="metric-value"><strong class="number">${nf.format(value)}</strong><span class="small muted">${note}</span></div></section>`).join('')}</div>
+ ${panel('Facility information','',`<dl class="facility-facts">${[['Location',facility.location],['Region',facility.zone],['State or territory',facility.region],['Local government area',facility.area],['Registry reference',facility.reference]].map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`,'mb')}
+ <section class="full-table facility-assets mb"><div class="asset-section-heading"><div><h2>Assets by category</h2><p class="sub">Equipment counts for this facility</p></div></div>
+ ${table(['Equipment category','Assets'],categoryRows+`<tr class="facility-asset-total"><th scope="row">Total assets</th><td>${nf.format(facility.total)}</td></tr>`,'facilityAssets')}</section>
+ ${tracked.length?`<section class="full-table"><div class="asset-section-heading"><div><h2>Tracked asset records</h2><p class="sub">Detailed workspace records for ${nf.format(tracked.length)} of the facility’s ${nf.format(facility.total)} assets.</p></div></div><div id="facility-asset-results"></div></section>`:''}`;
 }
 function schedule() {
  const departments=[...new Set(equipment().map(a=>a.department))].sort();
@@ -308,40 +349,45 @@ function settings(){
  + panel('Health Facility Registry','Fictional read-only reference',`<h3>${esc(data.facility.reference)}</h3><p class="sub">${esc(data.facility.location)} · Illustrative facility information</p><hr><h2>Workspace roles</h2>${[[A,'Report faults and assign work orders'],[E,'Report faults and submit repair evidence'],[S,'Review evidence and verify closure'],[O,'View aggregate facility readiness']].map(([name,desc])=>`<div class="line-item">${icon('shield')}<div><strong>${esc(name)}</strong><p class="small muted">${esc(desc)}</p></div></div>`).join('')}`);
 }
 function missing(){return page('Traily workspace','Record unavailable','Check the record address or your current role.',link(data.role===O?'portfolio':'readiness','Back to workspace'));}
-const pages={readiness:dashboard,equipment:register,asset:record,work:queue,order:orderPage,fault,portfolio,schedule,settings};
+const pages={readiness:dashboard,equipment:register,asset:record,work:queue,order:orderPage,fault,portfolio,facility:facilityDetail,schedule,settings};
 const nav=[['readiness','Readiness','grid'],['equipment','Assets','box'],['work','Maintenance','tools'],['schedule','Maintenance plan','calendar'],['portfolio','Facility portfolio','reports'],['settings','Settings','settings']];
-const breadcrumbLabels={equipment:'Assets',asset:'Assets',fault:'Assets',work:'Maintenance',order:'Maintenance',schedule:'Maintenance plan',portfolio:'Portfolio',settings:'Settings'};
+const breadcrumbLabels={equipment:'Assets',asset:'Assets',fault:'Assets',work:'Maintenance',order:'Maintenance',schedule:'Maintenance plan',portfolio:'Portfolio',facility:'Portfolio',settings:'Settings'};
 function render(){
  if(!data)return;
  listingPage=1;
  refreshListing=undefined;
  const route=(location.hash.slice(1)||'readiness').split('/');
- const key=data.role===O?'portfolio':route[0], target=route[1];
- const activeKey=({asset:'equipment',fault:'equipment',order:'work'})[key]||key;
+ const key=data.role===O&&route[0]!=='facility'?'portfolio':route[0];
+ const target=key===route[0]?route[1]:undefined;
+ if(key==='portfolio')listingPage=portfolioView.page;
+ const activeKey=({asset:'equipment',fault:'equipment',order:'work',facility:'portfolio'})[key]||key;
+ const targetLabel=(key==='facility'?facilityByReference(target)?.name:key==='order'?job(target)?.number:key==='asset'?selected(target)?.name:target)||target;
  const screen=(Object.hasOwn(pages,key)?pages[key]:missing)(target,route[2]);
  const initials=data.role.split(' ').map(x=>x[0]).slice(0,2).join('');
  const home=data.role===O?'portfolio':'readiness';
- const crumb=key==='readiness'?'<strong class="workspace-title">Service readiness</strong>':`<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="#${home}">${icon('home')} Home</a>${icon('chevron')}<a href="#${esc(activeKey)}">${esc(breadcrumbLabels[key]||'Workspace')}</a>${target?`${icon('chevron')}<span>${esc(key==='order'?job(target)?.number||target:key==='asset'?selected(target)?.name||target:target)}</span>`:''}</nav>`;
+ const crumb=key==='readiness'?'<strong class="workspace-title">Service readiness</strong>':`<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="#${home}">${icon('home')} Home</a>${icon('chevron')}<a href="#${esc(activeKey)}">${esc(breadcrumbLabels[key]||'Workspace')}</a>${target?`${icon('chevron')}<span>${esc(targetLabel)}</span>`:''}</nav>`;
  root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="#${home}">${asset('traily.svg','class="brand-mark" width="36" height="36"')}<span>Traily</span></a><p class="side-label eyebrow">${data.role===O?'Oversight':'Facility'}</p><nav class="nav" aria-label="Workspace">${nav.filter(([id])=>data.role!==O||id==='portfolio').map(([id,label,i])=>`<a class="${id===activeKey?'active':''}" ${id===activeKey?'aria-current="page"':''} href="#${id}">${icon(i,id===activeKey)}${esc(label)}</a>`).join('')}</nav></aside><div class="workspace"><header class="top">${crumb}<div class="top-tools"><form id="global-search" class="search-field global-search">${icon('search')}<input name="query" aria-label="Search workspace" placeholder="Search…" autocomplete="off"></form><span id="connection" class="online"></span><label class="role-select"><span class="visually-hidden">Demo role</span><select aria-label="Demo role" id="role">${opt(data.roles,data.role)}</select></label><div class="avatar" aria-hidden="true">${esc(initials)}</div></div></header><main id="main" tabindex="-1">${screen}</main></div></div>`;
  updateConnection();
  const filters = [
   ['asset-results',assetRows,'#asset-search,#department,#asset-status,[name="equipment-category"]'],
   ['work-results',queueRows,'#work-search,[name="work-status"]'],
-  ['site-results',portfolioRows,'#site-search,#site-region,#site-area'],
+  ['site-results',portfolioRows,'#site-search,#site-zone,#site-region,#site-area'],
+  ['facility-asset-results',()=>equipmentTable(equipment()),''],
   ['schedule-results',scheduleRows,'#schedule-search,#schedule-department,#schedule-sort,[name="service-window"]']
  ];
  if(globalQuery !== undefined){
   const field=document.getElementById(data.role===O?'site-search':'asset-search');
-  if(field){field.value=globalQuery;globalQuery=undefined;}
+  if(field){
+   field.value=globalQuery;
+   if(field.id==='site-search'){updatePortfolioFilters(field);listingPage=1;}
+   globalQuery=undefined;
+  }
  }
  for(const [container,build,selectors] of filters){
   const output=document.getElementById(container);if(!output)continue;
   refreshListing=()=>output.innerHTML=build();
-  document.querySelectorAll(selectors).forEach(control=>control.addEventListener('input',()=>{
-   if(control.id==='site-region'){
-    const area=document.getElementById('site-area');
-    area.innerHTML='<option>All LGAs</option>'+opt(areas(control.value));
-   }
+  if(selectors)document.querySelectorAll(selectors).forEach(control=>control.addEventListener('input',()=>{
+   if(container==='site-results')updatePortfolioFilters(control);
    listingPage=1;
    refreshListing();
   }));
@@ -447,9 +493,11 @@ root.addEventListener('click',e=>{
  const b=e.target.closest('button');
  if(!b||handleAssetControl(b))return;
  if(b.hasAttribute('data-page')&&refreshListing){
+  const results=b.closest('.table-footer').parentElement;
   listingPage=Number(b.dataset.page);
+  if(results.id==='site-results')portfolioView.page=listingPage;
   refreshListing();
-  document.querySelector('.table-scroll')?.focus({preventScroll:true});
+  results.querySelector('.table-scroll')?.focus({preventScroll:true});
   return;
  }
  if(b.dataset.role)changeRole(b.dataset.role);

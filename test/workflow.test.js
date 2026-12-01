@@ -25,6 +25,11 @@ test('persistent maintenance record and authorization', async () => {
   assert.equal(start.equipment.length,24);
   assert.equal(start.portfolio.length,15);
   assert.equal(new Set(start.portfolio.map(f=>f.region)).size,6);
+  for(const site of start.portfolio){
+   assert.ok(site.location && site.zone && site.area);
+   assert.equal(site.assetBreakdown.reduce((sum,{count})=>sum+count,0),site.total);
+   assert.ok(site.available<=site.total);
+  }
   assert.equal(start.work.filter(o=>o.id<0).length,27);
   assert.deepEqual(new Set(start.work.map(o=>o.status)),new Set(['New','In progress','Pending verification','Verified']));
   assert.deepEqual(start.work.filter(o=>o.asset_id==='AST-003').map(o=>o.problem),['Existing order']);
@@ -58,6 +63,7 @@ test('persistent maintenance record and authorization', async () => {
   await call('role',{role:'State Oversight'},'test-oversight');
   const [,overview]=await call('workspace',undefined,'test-oversight');
   assert.equal(overview.portfolio[0].available,211);
+  assert.deepEqual(overview.portfolio[0].assetBreakdown,start.portfolio[0].assetBreakdown);
   assert.equal(overview.equipment,undefined);
   assert.equal(overview.work,undefined);
   assert.equal((await call('orders',fault,'test-oversight'))[0],403);

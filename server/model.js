@@ -28,21 +28,24 @@ const extraEquipment = [
   ['AST-024','Portable spirometer','Outpatient','Diagnostics','Medium','Not verified','2026-11-11','2027-01-05','2024-09-10',0]
 ];
 const facilitySamples = [
-  ['North District Hospital','FCT','Bwari',6,8,0],
-  ['Capital General Hospital','FCT','Gwagwalada',5,8,1],
-  ['Abaji Community Hospital','FCT','Abaji',19,24,1],
-  ['Kuje District Hospital','FCT','Kuje',32,37,0],
-  ['Kwali Specialist Centre','FCT','Kwali',21,29,2],
-  ['East Ridge General Hospital','Kaduna','Kaduna North',42,50,1],
-  ['Zaria District Hospital','Kaduna','Zaria',37,45,1],
-  ['Kano Central Community Hospital','Kano','Kano Municipal',51,58,0],
-  ['Dala Diagnostic Centre','Kano','Dala',18,22,1],
-  ['Ikeja Metropolitan Hospital','Lagos','Ikeja',83,94,2],
-  ['Harbour District Hospital','Lagos','Apapa',33,37,0],
-  ['Riverside General Hospital','Rivers','Port Harcourt',58,69,2],
-  ['Garden District Health Centre','Rivers','Obio-Akpor',27,30,0],
-  ['Lakeview District Hospital','Plateau','Jos North',31,42,2]
+  ['North District Hospital','FCT','Bwari','Bwari',6,0,[4,2,1,1]],
+  ['Capital General Hospital','FCT','Gwagwalada','Gwagwalada',5,1,[4,1,2,1]],
+  ['Abaji Community Hospital','FCT','Abaji','Abaji',19,1,[13,5,4,2]],
+  ['Kuje District Hospital','FCT','Kuje','Kuje',32,0,[20,8,6,3]],
+  ['Kwali Specialist Centre','FCT','Kwali','Kwali',21,2,[13,9,5,2]],
+  ['East Ridge General Hospital','Kaduna','Kaduna North','Kaduna',42,1,[27,11,8,4]],
+  ['Zaria District Hospital','Kaduna','Zaria','Zaria',37,1,[23,10,8,4]],
+  ['Kano Central Community Hospital','Kano','Kano Municipal','Kano',51,0,[33,12,9,4]],
+  ['Dala Diagnostic Centre','Kano','Dala','Kano',18,1,[7,10,3,2]],
+  ['Ikeja Metropolitan Hospital','Lagos','Ikeja','Ikeja',83,2,[49,24,14,7]],
+  ['Harbour District Hospital','Lagos','Apapa','Apapa',33,0,[19,8,7,3]],
+  ['Riverside General Hospital','Rivers','Port Harcourt','Port Harcourt',58,2,[37,15,12,5]],
+  ['Garden District Health Centre','Rivers','Obio-Akpor','Port Harcourt',27,0,[16,6,5,3]],
+  ['Lakeview District Hospital','Plateau','Jos North','Jos',31,2,[23,10,6,3]]
 ];
+const facilityZones = {FCT:'North Central',Plateau:'North Central',Kaduna:'North West',Kano:'North West',Lagos:'South West',Rivers:'South South'};
+const facilityCategories = ['Clinical equipment','Diagnostics & imaging','Utilities & infrastructure','Cold chain'];
+const assetBreakdown = counts => facilityCategories.map((category,i)=>({category,count:counts[i]}));
 const orderSamples = [
   ['AST-011','New','High',29,'Ventilator display fails during startup','Emergency equipment availability is reduced.'],
   ['AST-013','New','High',28,'Sterilizer cycle stops before completion','This sterilizer is unavailable for planned loads.'],
@@ -170,9 +173,11 @@ export async function api(request, env) {
     if (request.method === 'GET' && url.pathname === '/api/workspace') {
       const {equipment,work,totals,risks} = await snapshot(db);
       const base = {role, roles, facility, totals, risks, asOf:time(), portfolio:[
-        {name:facility.name, reference:facility.reference, region:'FCT',area:'AMAC', available:totals.Operational, total:Object.values(totals).reduce((a,b)=>a+b,0), risks, linked:true},
-        ...facilitySamples.map(([name,region,area,available,total,risks],i)=>({
-          name:`${name} (Demo)`,reference:`HFR-DEMO-${String(i+2).padStart(3,'0')}`,region,area,available,total,risks
+        {...facility,region:'FCT',area:'AMAC',zone:facilityZones.FCT,available:totals.Operational,
+          total:Object.values(totals).reduce((a,b)=>a+b,0),risks,linked:true,assetBreakdown:assetBreakdown([136,62,38,14])},
+        ...facilitySamples.map(([name,region,area,city,available,risks,counts],i)=>({
+          name:`${name} (Demo)`,reference:`HFR-DEMO-${String(i+2).padStart(3,'0')}`,region,area,zone:facilityZones[region],
+          location:city+', '+region,available,total:counts.reduce((sum,count)=>sum+count,0),risks,assetBreakdown:assetBreakdown(counts)
         }))
       ]};
       return success(role === 'State Oversight' ? base : {...base,equipment,work});
