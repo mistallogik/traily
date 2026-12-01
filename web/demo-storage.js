@@ -48,8 +48,10 @@ export function createDemoApi({ Database, schema, api, storage, locks }) {
       };
       const headers = new Headers(request.headers);
       headers.set('Origin', new URL(request.url).origin);
+      const changesBefore = sqlite.exec('SELECT total_changes()')[0].values[0][0];
       const response = await api(new Request(request, { headers }), { DB: db, LOCAL_USER: 'browser-demo' });
-      if (response.ok && (!saved || request.method !== 'GET')) storage.setItem(storageKey, encode(sqlite.export()));
+      const changesAfter = sqlite.exec('SELECT total_changes()')[0].values[0][0];
+      if (response.ok && (!saved || changesAfter !== changesBefore)) storage.setItem(storageKey, encode(sqlite.export()));
       return response;
     } finally {
       sqlite.close();

@@ -25,9 +25,10 @@ test('persistent maintenance record and authorization', async () => {
   assert.equal(start.equipment.length,24);
   assert.equal(start.portfolio.length,15);
   assert.equal(new Set(start.portfolio.map(f=>f.region)).size,6);
-  assert.equal(start.work.filter(o=>o.id<0).length,12);
+  assert.equal(start.work.filter(o=>o.id<0).length,27);
   assert.deepEqual(new Set(start.work.map(o=>o.status)),new Set(['New','In progress','Pending verification','Verified']));
-  assert.equal(start.work.find(o=>o.id===40).problem,'Existing order');
+  assert.deepEqual(start.work.filter(o=>o.asset_id==='AST-003').map(o=>o.problem),['Existing order']);
+  assert.deepEqual(start.work.filter(o=>o.asset_id==='AST-020').map(o=>o.status),['Pending verification','Verified']);
   const sample=start.work.find(o=>o.id<0&&o.status==='New');
   assert.equal((await call('orders/'+sample.id+'/assign',{}))[1].order.status,'In progress');
   const [,reload]=await call('workspace');

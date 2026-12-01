@@ -57,6 +57,24 @@ const orderSamples = [
   ['AST-021','Verified','Medium',21,'Dental suction unit loses vacuum','The dental room shared backup equipment.','Replaced the vacuum seal and logged the equipment check.','Vacuum seal',6500],
   ['AST-022','Verified','Low',22,'Medication cart drawer latch sticks','One drawer could not be secured reliably.','Replaced the latch and checked drawer operation.','Drawer latch',4200]
 ];
+const assetHistorySamples = [
+  ['AST-003','New','Medium',30,'Generator fuel gauge reads intermittently','Fuel levels are being checked manually.'],
+  ['AST-006','In progress','Medium',28,'Inverter logs intermittent transfer warning','Facilities is monitoring transfers while backup power remains available.'],
+  ['AST-008','Pending verification','Medium',26,'Door seal leaves a visible gap','Stock remains in backup storage pending review.','Replaced the door gasket and recorded the temperature recovery check.','Door gasket',18500],
+  ['AST-002','Verified','Medium',6,'Dialysis display loses touch response','The station was held for a biomedical check.','Replaced the touch interface and confirmed the display response.','Touch interface',24000],
+  ['AST-004','Verified','Medium',8,'Ultrasound image freezes when changing probes','Radiology used an alternate unit.','Replaced the probe connector and confirmed image capture.','Probe connector',14500],
+  ['AST-005','Verified','Medium',10,'Analyser reports a sample aspiration warning','Samples were routed to the backup analyser.','Replaced the aspiration tubing and logged the quality-control run.','Aspiration tubing',11500],
+  ['AST-007','Verified','Medium',12,'Infusion pump gives a low-battery warning','A spare pump was issued to the department.','Replaced the battery and logged the backup-power check.','Battery',16000],
+  ['AST-009','Verified','Medium',13,'Suction pump vacuum falls during pre-use check','Theatres used the standby suction unit.','Replaced the collection lid seal and verified vacuum on the bench.','Collection lid seal',7000],
+  ['AST-010','Verified','Low',14,'Blood pressure monitor cuff connector leaks','Outpatient staff used an alternative monitor.','Replaced the cuff connector and recorded the pressure check.','Cuff connector',4500],
+  ['AST-011','Verified','Medium',16,'Transport ventilator handle latch is loose','The equipment was held for an engineering inspection.','Replaced the latch and recorded its mechanical check.','Handle latch',8500],
+  ['AST-012','Verified','Medium',17,'Patient monitor intermittently loses ECG input','The bed used an alternate monitor during review.','Replaced the ECG lead set and checked signal capture.','ECG lead set',12000],
+  ['AST-014','Verified','Medium',19,'Defibrillator pads connector does not seat securely','Theatres switched to the reserve defibrillator.','Replaced the connector assembly and recorded the equipment self-test.','Connector assembly',19500],
+  ['AST-017','Verified','Medium',21,'X-ray positioning controls respond intermittently','Radiology rescheduled some examinations.','Replaced the hand control and recorded the positioning check.','Hand control',26500],
+  ['AST-019','Verified','Medium',22,'Water treatment pump has a coupling vibration','Facilities switched to the standby pump.','Replaced the coupling insert and documented the equipment check.','Coupling insert',18200],
+  ['AST-020','Verified','Low',24,'Syringe pump mounting clamp slips','The unit was removed from the bedside.','Replaced the mounting clamp and checked its lock.','Mounting clamp',8000],
+  ['AST-022','Verified','Low',26,'Medication cart brake does not hold','Ward staff used a spare cart.','Replaced the brake caster and checked the parking position.','Brake caster',6500]
+];
 const baseline = {'Operational':210,'Needs attention':28,'Out of service':10,'Not verified':2};
 const background = {...baseline};
 for (const asset of [...seed,...extraEquipment]) background[asset[5]]--;
@@ -77,29 +95,45 @@ const read = (db, sql, ...params) => db.prepare(sql).bind(...params);
 const success = (body, status = 200) => Response.json(body, {status, headers:{'Cache-Control':'no-store'}});
 const ticket = row => ({...row, number:`WO-DEMO-${String(row.id < 0 ? -row.id : row.id + 183).padStart(4,'0')}`});
 
-async function seedWorkspace(db) {
-  // The last asset is inserted in the same batch as the sample orders.
-  if (await read(db,"SELECT id FROM assets WHERE id='AST-024'").first()) return;
-  const statements = [...seed,...extraEquipment].map(asset =>
-    read(db,'INSERT OR IGNORE INTO assets VALUES (?,?,?,?,?,?,?,?,?,?)', ...asset)
-  );
-  for (const [index, sample] of orderSamples.entries()) {
+function sampleOrderStatements(db, samples, version, firstId) {
+  return samples.map((sample, index) => {
     const [asset, status, severity, day, problem, impact, repair, part, cost] = sample;
-    const stamp = (date, hour) => `2026-11-${date}T${hour}:00:00.000Z`;
+    const month = version === 'asset-history-v2' && status === 'Verified' ? 9 : 10;
+    const stamp = (date, hour) => new Date(Date.UTC(2026, month, date, Number(hour))).toISOString();
     const assigned = status !== 'New';
     const verified = status === 'Verified';
-    statements.push(read(db,`INSERT OR IGNORE INTO orders
+    const id = firstId - index;
+    // Avoid replacing the visible state of an asset that has real activity with a new open sample.
+    const skipIfUsed = version === 'asset-history-v2' && !verified;
+    return read(db,`INSERT OR IGNORE INTO orders
       (id,request_key,asset_id,problem,impact,severity,status,reporter,created_at,assigned_at,assigned_to,
        repair,part,cost,check_result,evidence,submitted_at,verified_at,verification_note,verified_by)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      -101-index,`seed:expanded-v1:${asset}`,asset,problem,impact,severity,status,'Facility Administrator',stamp(day,'08'),
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+      WHERE ? = 0 OR NOT EXISTS (SELECT 1 FROM orders WHERE asset_id=? AND id>0)`,
+      id,`seed:${version}:${asset}`,asset,problem,impact,severity,status,'Facility Administrator',stamp(day,'08'),
       assigned?stamp(day,'09'):null,assigned?'Biomedical Engineering':null,
       repair??null,part??null,cost??null,
-      repair?'Engineering documented a functional check.':null,repair?`DEMO-CHECK-${asset}`:null,
+      repair?'Engineering documented a functional check.':null,
+      repair?(version==='expanded-v1'?`DEMO-CHECK-${asset}`:`DEMO-CHECK-${asset}-${-id}`):null,
       repair?stamp(day+1,'10'):null,verified?stamp(day+2,'11'):null,
-      verified?'Reviewed the documented functional check and approved closure.':null,verified?'Facility Supervisor':null));
+      verified?'Reviewed the documented functional check and approved closure.':null,verified?'Facility Supervisor':null,
+      Number(skipIfUsed),asset);
+  });
+}
+
+async function seedWorkspace(db) {
+  const [assetSeed,historySeed] = await Promise.all([
+    read(db,"SELECT id FROM assets WHERE id='AST-024'").first(),
+    read(db,'SELECT id FROM orders WHERE id=?',-113-assetHistorySamples.length+1).first()
+  ]);
+  const statements = [];
+  if (!assetSeed) {
+    statements.push(...[...seed,...extraEquipment].map(asset =>
+      read(db,'INSERT OR IGNORE INTO assets VALUES (?,?,?,?,?,?,?,?,?,?)', ...asset)
+    ),...sampleOrderStatements(db,orderSamples,'expanded-v1',-101));
   }
-  await db.batch(statements);
+  if (!historySeed) statements.push(...sampleOrderStatements(db,assetHistorySamples,'asset-history-v2',-113));
+  if (statements.length) await db.batch(statements);
 }
 
 async function snapshot(db) {
