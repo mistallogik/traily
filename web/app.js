@@ -78,10 +78,20 @@ function dashboard() {
    return `<tr><td><a href="#asset/${id}"><strong>${esc(name)}</strong></a></td><td>${pill(state)}</td><td>${esc(evidence)}</td><td class="muted">${a.last_check?date(a.last_check,true):date(a.service_date)}</td></tr>`;
  }).join('')+`<tr><td><strong>Water · Facilities &amp; Utilities</strong></td><td>${pill('Not verified')}</td><td>Current infrastructure check unavailable</td><td class="muted">No recent check</td></tr>`;
  const stats=[['box','Total assets',total(),'4 equipment groups'],['check','Verified available',Math.round(data.totals.Operational/total()*100)+'%',`${data.totals.Operational} of ${total()} verified`],['alert','Needs attention',data.totals['Needs attention'],'Inspection or follow-up'],['shield','Out of service',data.totals['Out of service'],'Unavailable equipment']];
+ const generator=selected('AST-003');
+ const handoff=[
+  [ox,'Emergency oxygen',ready?'Service restored · Supervisor verification recorded':routine?routine.status+' · '+routine.number:'Out of service · Report fault to Biomedical Engineering'],
+  [generator,'Generator inspection',generator.department+' · '+date(generator.next_service)],
+  [selected('AST-004'),'Radiology checks','Ultrasound functional check on record']
+ ];
+ const handoffRows=handoff.map(([equipment,title,detail])=>{
+  const photo=assetProfile(equipment).photos[0];
+  return `<div class="line-item handoff-item">${photoMarkup(photo.src,'','class="handoff-avatar" width="34" height="34"')}<div><strong>${esc(title)}</strong><p class="small muted">${esc(detail)}</p></div></div>`;
+ }).join('');
  return page('Facility workspace',data.facility.name,`Facility workspace · ${data.facility.location} · ${data.facility.reference} (read-only reference)`,`<button type="button" data-refresh>${icon('refresh')} Refresh</button>`)
  +`<div class="metrics">${stats.map(([i,l,n,d],index)=>`<section class="card metric"><span class="mini-icon">${icon(i==='alert'?'attention':i==='shield'?'unavailable':i)}</span><div class="micro">${esc(l)}</div><div class="metric-value"><strong class="number">${typeof n==='number'?nf.format(n):esc(n)}</strong><span class="pill ${['','good','warn','bad'][index]}">${esc(d)}</span></div></section>`).join('')}</div>`
  +`<div class="hero-grid"><section class="card hero ${ready?'good':''}"><div class="hero-top"><div class="hero-cap micro"><span class="signal">${icon(ready?'check':'alert')}</span>${ready?'Service restored':'Service at risk'}</div>${pill(ready?'Verified':'High priority')}</div><h2>Emergency oxygen</h2><p class="muted">${ready?'A supervisor verified the repair and returned the concentrator to service.':'The emergency bay has reduced oxygen capacity while its concentrator is out of service.'}</p><div class="hero-bottom"><div><div class="micro">AST-001${routine?' / '+esc(routine.number):''}</div><p class="small muted">${routine?esc(routine.status)+' · Biomedical Engineering':ready?'Supervisor verification on record':'Emergency bay · Fault awaiting report'}</p></div>${next}</div></section>
- ${panel('Shift handoff','Open issues and latest checks',`<div class="line-item"><span class="dot ${ready?'good':''}"></span><div><strong>Emergency oxygen</strong><p class="small muted">${ready?'Service restored · Supervisor verification recorded':routine?esc(routine.status)+' · '+esc(routine.number):'Out of service · Report fault to Biomedical Engineering'}</p></div></div><div class="line-item"><span class="dot warn"></span><div><strong>Generator inspection</strong><p class="small muted">Facilities &amp; Utilities · ${date(selected('AST-003').next_service)}</p></div></div><div class="line-item"><span class="dot good"></span><div><strong>Radiology checks</strong><p class="small muted">Ultrasound functional check on record</p></div></div>`)}</div>
+ ${panel('Shift handoff','Open issues and latest checks',handoffRows)}</div>
 
  <section class="card pad mt"><div class="rowhead"><div><h2>Readiness by service</h2><p class="sub">Facility team view · latest verified equipment and infrastructure checks</p></div>${link('equipment','Open asset register')}</div>${table(['Service / department','Readiness','Current evidence','Last check'],checklist,'services')}</section>
  ${availabilityTrend()}`;

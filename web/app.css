@@ -146,9 +146,8 @@ svg.icon { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap:
 .line-item { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--stroke-soft); }
 .line-item:last-child { border-bottom: 0; padding-bottom: 0; }
 .line-item strong { font-size: 14px; line-height: 20px; font-weight: 500; }
-.dot { width: 7px; height: 7px; margin-top: 7px; flex: none; border-radius: 50%; background: var(--red); }
-.dot.good { background: var(--green-text); }
-.dot.warn { background: var(--amber); }
+.handoff-item { align-items: center; gap: 10px; }
+.handoff-avatar { flex: none; object-fit: cover; border: 1px solid var(--stroke-soft); border-radius: var(--radius-sm); background: var(--bg-soft); }
 .rowhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
 .button,button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 7px 12px; border: 1px solid var(--stroke-control); border-radius: var(--radius-sm); background: white; color: var(--text-strong); font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: -.006em; text-decoration: none!important; }
 .button:hover,button:hover { background: var(--bg-weak); }
