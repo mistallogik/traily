@@ -14,7 +14,10 @@ const glyphs = {
  building:'M3 17V6l7-3 7 3v11z M8 17v-5h4v5 M7 8h.01 M13 8h.01',
  clock:'M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M10 5v5l3 2',
  file:'M5 2h7l4 4v12H5z M12 2v5h4 M8 10h5 M8 13h5',
- plus:'M10 4v12 M4 10h12'
+ plus:'M10 4v12 M4 10h12',
+ message:'M17 9.5a7 7 0 0 1-7 7H4l1.1-3A7 7 0 1 1 17 9.5Z',
+ bell:'M6 8a4 4 0 0 1 8 0v4l1.8 2H4.2L6 12V8z M8.5 17a1.5 1.5 0 0 0 3 0',
+ close:'M6 6l8 8 M14 6l-8 8'
 };
 const designIcons = {grid:'readiness',box:'equipment-neutral',tools:'tools',building:'home',settings:'settings',home:'home',search:'search',refresh:'refresh',alert:'alert',check:'check',attention:'attention',unavailable:'unavailable',reports:'reports',chevron:'chevron-right'};
 const asset = (name, attributes='') => `<img src="/assets/${name}" alt="" ${attributes}>`;
@@ -397,25 +400,31 @@ function settings(){
  + panel('Health Facility Registry','Fictional read-only reference',`<h3>${esc(data.facility.reference)}</h3><p class="sub">${esc(data.facility.location)} · Illustrative facility information</p><hr><h2>Workspace roles</h2>${[[A,'Report faults and assign work orders'],[E,'Report faults and submit repair evidence'],[S,'Review evidence and verify closure'],[O,'View aggregate facility readiness']].map(([name,desc])=>`<div class="line-item">${icon('shield')}<div><strong>${esc(name)}</strong><p class="small muted">${esc(desc)}</p></div></div>`).join('')}`);
 }
 function missing(){return page('Traily workspace','Record unavailable','Check the record address or your current role.',link(data.role===O?'portfolio':'readiness','Back to workspace'));}
-const pages={readiness:dashboard,equipment:register,asset:record,work:queue,order:orderPage,fault,portfolio,facility:facilityDetail,schedule,settings};
+const pages={readiness:dashboard,equipment:register,asset:record,work:queue,order:orderPage,fault,portfolio,facility:facilityDetail,schedule,settings,profile:profilePage};
 const nav=[['readiness','Readiness','grid'],['equipment','Assets','box'],['work','Maintenance','tools'],['schedule','Maintenance plan','calendar'],['portfolio','Facility portfolio','reports'],['settings','Settings','settings']];
-const breadcrumbLabels={equipment:'Assets',asset:'Assets',fault:'Assets',work:'Maintenance',order:'Maintenance',schedule:'Maintenance plan',portfolio:'Portfolio',facility:'Portfolio',settings:'Settings'};
+const breadcrumbLabels={equipment:'Assets',asset:'Assets',fault:'Assets',work:'Maintenance',order:'Maintenance',schedule:'Maintenance plan',portfolio:'Portfolio',facility:'Portfolio',settings:'Settings',profile:'Profile'};
 function render(){
  if(!data)return;
+ headerPanel='';
+ if(demoSignedOut){
+  root.innerHTML=`<main class="demo-exit">${panel('You’re logged out of the demo','',btn('Return to demo',true,'type="button" data-demo-resume'))}</main>`;
+  root.querySelector('[data-demo-resume]').focus();
+  return;
+ }
  listingPage=1;
  refreshListing=undefined;
  const route=(location.hash.slice(1)||'readiness').split('/');
- const key=data.role===O&&route[0]!=='facility'?'portfolio':route[0];
+ const key=data.role===O&&!['facility','settings','profile'].includes(route[0])?'portfolio':route[0];
  const target=key===route[0]?route[1]:undefined;
  if(key==='portfolio')listingPage=portfolioView.page;
  const activeKey=({asset:'equipment',fault:'equipment',order:'work',facility:'portfolio'})[key]||key;
  const targetLabel=(key==='facility'?facilityByReference(target)?.name:key==='order'?job(target)?.number:key==='asset'?selected(target)?.name:target)||target;
  const screen=(Object.hasOwn(pages,key)?pages[key]:missing)(target,route[2]);
- const initials=data.role.split(' ').map(x=>x[0]).slice(0,2).join('');
  const home=data.role===O?'portfolio':'readiness';
  const crumb=key==='readiness'?'<strong class="workspace-title">Service readiness</strong>':`<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="#${home}">${icon('home')} Home</a>${icon('chevron')}<a href="#${esc(activeKey)}">${esc(breadcrumbLabels[key]||'Workspace')}</a>${target?`${icon('chevron')}<span>${esc(targetLabel)}</span>`:''}</nav>`;
- root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="#${home}">${asset('traily.svg','class="brand-mark" width="36" height="36"')}<span>Traily</span></a><p class="side-label eyebrow">${data.role===O?'Oversight':'Facility'}</p><nav class="nav" aria-label="Workspace">${nav.filter(([id])=>data.role!==O||id==='portfolio').map(([id,label,i])=>`<a class="${id===activeKey?'active':''}" ${id===activeKey?'aria-current="page"':''} href="#${id}">${icon(i,id===activeKey)}${esc(label)}</a>`).join('')}</nav></aside><div class="workspace"><header class="top">${crumb}<div class="top-tools"><form id="global-search" class="search-field global-search">${icon('search')}<input name="query" aria-label="Search workspace" placeholder="Search…" autocomplete="off"></form><span id="connection" class="online"></span><label class="role-select"><span class="visually-hidden">Demo role</span><select aria-label="Demo role" id="role">${opt(data.roles,data.role)}</select></label><div class="avatar" aria-hidden="true">${esc(initials)}</div></div></header><main id="main" tabindex="-1">${screen}</main></div></div>`;
+ root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="#${home}">${asset('traily.svg','class="brand-mark" width="36" height="36"')}<span>Traily</span></a><p class="side-label eyebrow">${data.role===O?'Oversight':'Facility'}</p><nav class="nav" aria-label="Workspace">${nav.filter(([id])=>data.role!==O||id==='portfolio').map(([id,label,i])=>`<a class="${id===activeKey?'active':''}" ${id===activeKey?'aria-current="page"':''} href="#${id}">${icon(i,id===activeKey)}${esc(label)}</a>`).join('')}</nav></aside><div class="workspace"><header class="top">${crumb}${headerTools()}</header><main id="main" tabindex="-1">${screen}</main></div></div>`;
  updateConnection();
+ renderHeaderPanel();
  const filters = [
   ['asset-results',assetRows,'#asset-search,#department,#asset-status,[name="equipment-category"]'],
   ['work-results',queueRows,'#work-search,[name="work-status"]'],
@@ -540,8 +549,16 @@ function handleAssetControl(button) {
 root.addEventListener('input',e=>{
  if(e.target.closest('#fault-form'))saveDraft(e.target.closest('#fault-form'),true);
 });
-root.addEventListener('change',e=>{if(e.target.id==='role')changeRole(e.target.value);});
+root.addEventListener('change',e=>{
+ if(e.target.id==='role')changeRole(e.target.value);
+ if(e.target.matches('[data-unread-preference]')){
+  notificationPrefs.showUnread=e.target.checked;
+  saveNotifications();
+  renderHeaderPanel('[data-unread-preference]');
+ }
+});
 root.addEventListener('click',e=>{
+ if(handleHeaderClick(e))return;
  const b=e.target.closest('button');
  if(!b||handleAssetControl(b))return;
  if(b.hasAttribute('data-page')&&refreshListing){

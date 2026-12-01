@@ -7,7 +7,8 @@ await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
 const assets = Object.fromEntries(await Promise.all(
   [['/','index.html'],['/app.css','app.css'],['/app.js','app.js']].map(async ([path,file])=>[path,await readFile('web/'+file,'utf8')])
 ));
-assets['/app.js'] = await readFile('web/asset-profiles.js','utf8') + '\n' + assets['/app.js'];
+const appModules = await Promise.all(['asset-profiles','header'].map(name=>readFile('web/'+name+'.js','utf8')));
+assets['/app.js'] = [...appModules,assets['/app.js']].join('\n');
 const binary = Object.fromEntries(await Promise.all((await readdir('web/assets')).filter(name => /\.(woff2?|png|jpg|svg)$/.test(name)).map(async name => [
   '/assets/' + name, (await readFile('web/assets/' + name)).toString('base64')
 ])));
