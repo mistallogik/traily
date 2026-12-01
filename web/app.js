@@ -17,7 +17,7 @@ const glyphs = {
  plus:'M10 4v12 M4 10h12',
  message:'M17 9.5a7 7 0 0 1-7 7H4l1.1-3A7 7 0 1 1 17 9.5Z',
  bell:'M6 8a4 4 0 0 1 8 0v4l1.8 2H4.2L6 12V8z M8.5 17a1.5 1.5 0 0 0 3 0',
- close:'M6 6l8 8 M14 6l-8 8'
+ close:'M6 6l8 8 M14 6l-8 8', down:'m5 8 5 5 5-5'
 };
 const designIcons = {grid:'readiness',box:'equipment-neutral',tools:'tools',building:'home',settings:'settings',home:'home',search:'search',refresh:'refresh',alert:'alert',check:'check',attention:'attention',unavailable:'unavailable',reports:'reports',chevron:'chevron-right'};
 const asset = (name, attributes='') => `<img src="/assets/${name}" alt="" ${attributes}>`;
@@ -422,7 +422,7 @@ function render(){
  const screen=(Object.hasOwn(pages,key)?pages[key]:missing)(target,route[2]);
  const home=data.role===O?'portfolio':'readiness';
  const crumb=key==='readiness'?'<strong class="workspace-title">Service readiness</strong>':`<nav class="breadcrumbs" aria-label="Breadcrumb"><a href="#${home}">${icon('home')} Home</a>${icon('chevron')}<a href="#${esc(activeKey)}">${esc(breadcrumbLabels[key]||'Workspace')}</a>${target?`${icon('chevron')}<span>${esc(targetLabel)}</span>`:''}</nav>`;
- root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="#${home}">${asset('traily.svg','class="brand-mark" width="36" height="36"')}<span>Traily</span></a><p class="side-label eyebrow">${data.role===O?'Oversight':'Facility'}</p><nav class="nav" aria-label="Workspace">${nav.filter(([id])=>data.role!==O||id==='portfolio').map(([id,label,i])=>`<a class="${id===activeKey?'active':''}" ${id===activeKey?'aria-current="page"':''} href="#${id}">${icon(i,id===activeKey)}${esc(label)}</a>`).join('')}</nav></aside><div class="workspace"><header class="top">${crumb}${headerTools()}</header><main id="main" tabindex="-1">${screen}</main></div></div>`;
+ root.innerHTML=`<div class="layout"><aside class="sidebar"><a class="brand" href="#${home}">${asset('traily.svg','class="brand-mark" width="36" height="36"')}<span>Traily</span></a>${personaSwitcher()}<p class="side-label eyebrow">${data.role===O?'Oversight':'Facility'}</p><nav class="nav" aria-label="Workspace">${nav.filter(([id])=>data.role!==O||id==='portfolio').map(([id,label,i])=>`<a class="${id===activeKey?'active':''}" ${id===activeKey?'aria-current="page"':''} href="#${id}">${icon(i,id===activeKey)}${esc(label)}</a>`).join('')}</nav></aside><div class="workspace"><header class="top">${crumb}${headerTools()}</header><main id="main" tabindex="-1">${screen}</main></div></div>`;
  updateConnection();
  renderHeaderPanel();
  const filters = [
@@ -550,7 +550,6 @@ root.addEventListener('input',e=>{
  if(e.target.closest('#fault-form'))saveDraft(e.target.closest('#fault-form'),true);
 });
 root.addEventListener('change',e=>{
- if(e.target.id==='role')changeRole(e.target.value);
  if(e.target.matches('[data-unread-preference]')){
   notificationPrefs.showUnread=e.target.checked;
   saveNotifications();
@@ -561,6 +560,13 @@ root.addEventListener('click',e=>{
  if(handleHeaderClick(e))return;
  const b=e.target.closest('button');
  if(!b||handleAssetControl(b))return;
+ if(b.dataset.personaRole){
+  const switcher=b.closest('details');
+  switcher.open=false;
+  switcher.querySelector('summary').focus();
+  if(b.dataset.personaRole!==data.role)changeRole(b.dataset.personaRole);
+  return;
+ }
  if(b.hasAttribute('data-page')&&refreshListing){
   const results=b.closest('.table-footer').parentElement;
   listingPage=Number(b.dataset.page);

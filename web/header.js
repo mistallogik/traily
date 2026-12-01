@@ -1,4 +1,9 @@
-const demoProfile = {name:'Adaeze Okafor', email:'adaeze.okafor@example.test', photo:'profile-adaeze.jpg'};
+const demoProfiles = {
+ 'Facility Administrator': {name:'Nneka Eze',email:'nneka.eze@example.test',photo:'profile-nneka.jpg'},
+ 'Biomedical Engineer': {name:'Chidi Balogun',email:'chidi.balogun@example.test',photo:'profile-chidi.jpg'},
+ 'Facility Supervisor': {name:'Adaeze Okafor',email:'adaeze.okafor@example.test',photo:'profile-adaeze.jpg'},
+ 'State Oversight': {name:'Amina Bello',email:'amina.bello@example.test',photo:'profile-amina.jpg'}
+};
 
 const demoNotifications = [
  {id:'pump', title:'Syringe pump repair ready for verification', meta:'AST-020 · Intensive Care · Repair evidence submitted', route:'asset/AST-020/orders'},
@@ -29,12 +34,22 @@ function saveNotifications(){
 function changeNotification(id, values){
  notificationPrefs.items[id]={...notificationPrefs.items[id],...values};
 }
-const profileImage = () => asset(demoProfile.photo,'class="profile-avatar" width="32" height="32"');
-const roleSelect = () => `<label class="profile-role">Demo role<select id="role">${opt(data.roles,data.role)}</select></label>`;
+const profileImage = (role=data.role) => asset(demoProfiles[role].photo,'class="profile-avatar" width="32" height="32"');
+const personaIdentity = role => `${profileImage(role)}<span class="persona-identity"><strong>${esc(demoProfiles[role].name)}</strong><small>${esc(role)}</small></span>`;
+function personaSwitcher(){
+ return `<section class="workspace-demo" aria-label="Workspace demo">
+  <p class="eyebrow">Workspace demo</p>
+  <details class="persona-switcher">
+   <summary aria-label="Switch demo persona, ${esc(demoProfiles[data.role].name)}, ${esc(data.role)}">${personaIdentity(data.role)}${icon('down')}</summary>
+   <div class="persona-options" role="group" aria-label="Demo personas">${data.roles.map(role=>`<button type="button" data-persona-role="${esc(role)}" ${role===data.role?'aria-current="true"':''}>${personaIdentity(role)}${role===data.role?icon('check'):''}</button>`).join('')}</div>
+  </details>
+ </section>`;
+}
 function profilePage(){
+ const profile=demoProfiles[data.role];
  return page('Profile','Profile','Demo account')
- + panel('Account information','',`<div class="profile-page-identity">${profileImage()}<div><h3>${esc(demoProfile.name)}</h3><p class="sub">${esc(data.role)}</p></div></div>
- ${detailRows([['Email',demoProfile.email],['Workspace',data.facility.name]])}${roleSelect()}`);
+ + panel('Account information','',`<div class="profile-page-identity">${profileImage()}<div><h3>${esc(profile.name)}</h3><p class="sub">${esc(data.role)}</p></div></div>
+ ${detailRows([['Email',profile.email],['Workspace',data.facility.name]])}`);
 }
 function headerTools(){
  const shortcut=/Mac|iPhone|iPad/.test(navigator.userAgentData?.platform||navigator.platform)?'⌘ K':'Ctrl K';
@@ -46,7 +61,7 @@ function headerTools(){
  <div id="header-popover" class="header-popover" tabindex="-1" hidden></div></div>`;
 }
 function headerPopover(){
- if(headerPanel==='profile')return `<div class="profile-menu-identity"><strong>${esc(demoProfile.name)}</strong><p>${esc(data.role)}</p></div>
+ if(headerPanel==='profile')return `<div class="profile-menu-identity"><strong>${esc(demoProfiles[data.role].name)}</strong><p>${esc(data.role)}</p></div>
  <div class="profile-menu-links"><a href="#profile" data-header-link>Profile</a><a href="#settings" data-header-link>Settings</a><button type="button" data-demo-logout>Log out</button></div>`;
  if(headerPanel==='messages'){
   const messages=data.role===O?[
@@ -162,9 +177,15 @@ function handleHeaderClick(event){
 }
 document.addEventListener('click',event=>{
  if(headerPanel&&!event.composedPath().includes(document.querySelector('.top-tools')))closeHeaderPanel();
+ const switcher=document.querySelector('.persona-switcher[open]');
+ if(switcher&&!event.composedPath().includes(switcher))switcher.open=false;
 });
 document.addEventListener('keydown',event=>{
- if(event.key==='Escape'&&headerPanel){event.preventDefault();closeHeaderPanel(true);}
+ if(event.key==='Escape'){
+  if(headerPanel){event.preventDefault();closeHeaderPanel(true);}
+  const switcher=document.querySelector('.persona-switcher[open]');
+  if(switcher){event.preventDefault();switcher.open=false;switcher.querySelector('summary').focus();}
+ }
  if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'){
   const field=document.querySelector('#global-search input');
   if(field){event.preventDefault();closeHeaderPanel();field.focus();}
